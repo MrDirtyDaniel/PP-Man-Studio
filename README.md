@@ -22,3 +22,9 @@ Read the [recording guide](Guitar%20and%20voice.txt) or [setup instructions](REA
 ## Credits
 
 PP Man Studio downloads [ACE-Step 1.5](https://github.com/ACE-Music/ACE-Step-1.5) and [ACE-Step UI](https://github.com/fspecii/ace-step-ui) during installation. The original projects and model weights retain their respective licenses.
+
+## Publishing changes
+
+The editable Studio components, handbook and example prompts live in [studio](studio). The installer applies these files and the compatibility changes to a pinned upstream UI. Publish tested changes to this repository's main branch to make them available through the update button. Local changes in a separate ACE-Step UI checkout are not uploaded automatically.
+
+The update button replaces the Studio interface and server code. If a future release changes the Python engine or model requirements, run the installer again when directed by the release notes.
