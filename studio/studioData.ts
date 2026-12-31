@@ -103,7 +103,7 @@ export const guides = [
   ],
   [
     "Build a song from a chorus",
-    "Record just your chorus in Record. Step 1: choose Full band (or Remix) with your [Chorus] lyrics to get a stronger singer on your melody. Adjust Advanced → Melody Retention (0.25–0.35 recommended; higher locks closer to your exact take, lower gives the singer more freedom). Step 2: load your favorite take from Load song…, choose Add before (intro / verse), write [Intro] and [Verse 1], and press Create. Step 3: load that result from Load song…, choose Continue (add after), write [Verse 2], [Chorus] and [Outro], and press Create.",
+    "Record just your chorus in Record. Step 1: choose Full band (or Remix) with your [Chorus] lyrics and describe the genre/instruments in Style. Defaults are Remix Strength 0.4–0.5 and Melody Retention 0.10–0.15 (on Turbo, higher values skip steps and resist changing your voice). Step 2: load your favorite take from Load song…, choose Add before (intro / verse), write [Intro] and [Verse 1], and press Create. Step 3: load that result from Load song…, choose Continue (add after), write [Verse 2], [Chorus] and [Outro], and press Create.",
   ],
   [
     "Replace a chorus",

@@ -40,7 +40,7 @@
     ],
     [
       "    params.instruction || 'Fill the audio semantic mask with the style described in the text prompt.', // 17: Instruction\n    params.audioCoverStrength ?? 1.0,                             // 18: Audio Cover Strength\n    0.0,                                                          // 19: Cover Noise Strength (ACE-Step v1.5 new param, default 0.0)\n",
-      "    params.instruction || (\n      (params.taskType === 'cover' || params.taskType === 'audio2audio')\n        ? 'Generate audio semantic tokens based on the given conditions:'\n        : params.taskType === 'repaint'\n          ? 'Repaint the mask area based on the given conditions:'\n          : 'Fill the audio semantic mask based on the given conditions:'\n    ), // 17: Instruction\n    params.audioCoverStrength ?? 1.0,                             // 18: Audio Cover Strength (LM Codes Strength)\n    (params.taskType === 'cover' || params.taskType === 'audio2audio')\n      ? Math.min(Math.max(params.coverNoiseStrength ?? 0.3, 0), 1)\n      : 0.0,                                                      // 19: Cover Strength (Melody Retention)\n"
+      "    params.instruction || (\n      (params.taskType === 'cover' || params.taskType === 'audio2audio')\n        ? 'Generate audio semantic tokens based on the given conditions:'\n        : params.taskType === 'repaint'\n          ? 'Repaint the mask area based on the given conditions:'\n          : 'Fill the audio semantic mask based on the given conditions:'\n    ), // 17: Instruction\n    params.audioCoverStrength ?? 1.0,                             // 18: Audio Cover Strength (LM Codes Strength)\n    (params.taskType === 'cover' || params.taskType === 'audio2audio')\n      ? Math.min(Math.max(params.coverNoiseStrength ?? 0.15, 0), 1)\n      : 0.0,                                                      // 19: Cover Strength (Melody Retention)\n"
     ],
     [
       "  audioCoverStrength?: number;\n",
@@ -77,9 +77,19 @@
     [
       "                onAudioSelectionApplied={() => setPendingAudioSelection(null)}\n              />",
       "                onAudioSelectionApplied={() => setPendingAudioSelection(null)}\n                onCancel={handleCancelGeneration}\n              />"
+    ],
+    [
+      "        audioCoverStrength: params.audioCoverStrength,\n",
+      "        audioCoverStrength: params.audioCoverStrength,\n        coverNoiseStrength: params.coverNoiseStrength,\n"
     ]
   ],
   "types.ts": [
+    [
+      "  audioCoverStrength?: number;\n",
+      "  audioCoverStrength?: number;\n  coverNoiseStrength?: number;\n"
+    ]
+  ],
+  "services/api.ts": [
     [
       "  audioCoverStrength?: number;\n",
       "  audioCoverStrength?: number;\n  coverNoiseStrength?: number;\n"
