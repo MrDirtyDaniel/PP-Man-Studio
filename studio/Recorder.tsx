@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Mic, Pause, Play, Square, Download, FolderOpen } from "lucide-react";
+import { Mic, Pause, Play, Square, Download, FolderOpen, Music } from "lucide-react";
+import { MelodyEditor, GuideMeta } from "./MelodyEditor";
 
 export type Action =
+  | "Guided remix"
   | "Add band (Complete)"
   | "Continue"
   | "Add before"
@@ -19,6 +21,7 @@ type Props = {
     mode: Action,
     start: number,
     end: number,
+    meta?: GuideMeta,
   ) => Promise<void>;
   lock: (b: boolean) => void;
 };
@@ -70,7 +73,8 @@ export function Recorder({ apply, lock, visible, isBaseModel = false, songs = []
     if (!isBaseModel && mode === "Add band (Complete)") select("Full band");
   }, [isBaseModel]);
   const [seconds, time] = useState(0),
-    [playing, play] = useState(false);
+    [playing, play] = useState(false),
+    [showMidi, setShowMidi] = useState(false);
   const rec = useRef<MediaRecorder | undefined>(undefined),
     ctx = useRef<AudioContext | undefined>(undefined),
     stream = useRef<MediaStream | undefined>(undefined),
@@ -410,8 +414,49 @@ export function Recorder({ apply, lock, visible, isBaseModel = false, songs = []
             </button>
           </>
         )}
+        {!active && (
+          <button
+            aria-pressed={showMidi}
+            disabled={busy}
+            onClick={() => {
+              stop();
+              setShowMidi((v) => !v);
+            }}
+            title="Fix sung notes on a MIDI piano roll and add a tempo-matched chord + beat guide"
+          >
+            <Music />
+            {showMidi
+              ? "Hide MIDI editor"
+              : buf
+                ? "Edit notes & backing (MIDI)"
+                : "Sketch MIDI melody"}
+          </button>
+        )}
       </div>
       {error && <p role="alert">{error}</p>}
+      {showMidi && !active && (
+        <MelodyEditor
+          visible={visible && showMidi}
+          sourceBuf={buf}
+          startSec={buf ? a : 0}
+          endSec={buf ? b : 8}
+          disabled={busy}
+          onApplyGuide={async (file, meta) => {
+            fail("");
+            set("Saving");
+            lock(true);
+            try {
+              if (file.size > 50 * 1024 * 1024)
+                throw Error("Guide is over 50 MB. Trim a shorter selection.");
+              await apply(file, "Guided remix", 0, -1, meta);
+            } catch (e) {
+              fail(String(e));
+            } finally {
+              reset();
+            }
+          }}
+        />
+      )}
       {buf && !active ? (
         <>
           <div className="st-grid">
