@@ -472,10 +472,10 @@ export function Recorder({ apply, lock, visible, songs = [] }: Props) {
                 "Replace section":
                   "Repaints the highlighted range inside the full recording.",
                 Remix:
-                  "Re-sings your take in a new voice/style. Lower Advanced → Audio Cover Strength (0.5–0.8) to smooth pitch more.",
+                  "Re-sings your take in a new voice/style while hugging your melody (Melody Retention = 0.35). Raise it (0.5–0.8) to stay closer, or lower it (0.15–0.25) for a bigger voice change.",
                 "Full band":
-                  "Covers your take with a full band and new singer. Lower Audio Cover Strength (0.5–0.8) for more freedom.",
-                Inspiration: "Uses this sound as a style reference.",
+                  "Covers your take with a full band and new singer (Melody Retention = 0.25). Adjust Melody Retention in Advanced if needed.",
+                Inspiration: "Uses this sound as a style reference for a new 60 s song.",
               }[mode]
             }{" "}
             Use take saves it locally and opens Custom.

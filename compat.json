@@ -37,6 +37,14 @@
     [
       "export function cleanupJob(jobId: string): void {\n  activeJobs.delete(jobId);\n}",
       "export function cancelJob(jobId: string): boolean {\n  const qIdx = jobQueue.indexOf(jobId);\n  if (qIdx !== -1) jobQueue.splice(qIdx, 1);\n  const job = activeJobs.get(jobId);\n  if (!job) return false;\n  job.status = 'failed';\n  job.error = 'Cancelled by user';\n  job.stage = 'Cancelled';\n  return true;\n}\n\nexport function cleanupJob(jobId: string): void {\n  activeJobs.delete(jobId);\n}"
+    ],
+    [
+      "    params.instruction || 'Fill the audio semantic mask with the style described in the text prompt.', // 17: Instruction\n    params.audioCoverStrength ?? 1.0,                             // 18: Audio Cover Strength\n    0.0,                                                          // 19: Cover Noise Strength (ACE-Step v1.5 new param, default 0.0)\n",
+      "    params.instruction || (\n      (params.taskType === 'cover' || params.taskType === 'audio2audio')\n        ? 'Generate audio semantic tokens based on the given conditions:'\n        : params.taskType === 'repaint'\n          ? 'Repaint the mask area based on the given conditions:'\n          : 'Fill the audio semantic mask based on the given conditions:'\n    ), // 17: Instruction\n    params.audioCoverStrength ?? 1.0,                             // 18: Audio Cover Strength (LM Codes Strength)\n    (params.taskType === 'cover' || params.taskType === 'audio2audio')\n      ? Math.min(Math.max(params.coverNoiseStrength ?? 0.3, 0), 1)\n      : 0.0,                                                      // 19: Cover Strength (Melody Retention)\n"
+    ],
+    [
+      "  audioCoverStrength?: number;\n",
+      "  audioCoverStrength?: number;\n  coverNoiseStrength?: number;\n"
     ]
   ],
   "server/src/routes/generate.ts": [
@@ -47,6 +55,18 @@
     [
       "export default router;",
       "router.post('/cancel-all', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {\n  try {\n    const active = await pool.query(\n      `SELECT id, acestep_task_id FROM generation_jobs\n       WHERE user_id = ? AND status IN ('pending', 'queued', 'running')`,\n      [req.user!.id]\n    );\n    await pool.query(\n      `UPDATE generation_jobs\n       SET status = 'failed', error = 'Cancelled by user', updated_at = datetime('now')\n       WHERE user_id = ? AND status IN ('pending', 'queued', 'running')`,\n      [req.user!.id]\n    );\n    for (const row of active.rows) {\n      if (row.acestep_task_id) cancelJob(row.acestep_task_id);\n    }\n    res.json({ cancelled: active.rows.length });\n  } catch (error) {\n    console.error('Cancel all jobs error:', error);\n    res.status(500).json({ error: (error as Error).message || 'Failed to cancel jobs' });\n  }\n});\n\nexport default router;"
+    ],
+    [
+      "  audioCoverStrength?: number;\n",
+      "  audioCoverStrength?: number;\n  coverNoiseStrength?: number;\n"
+    ],
+    [
+      "      ditModel,\n    } = req.body as GenerateBody;",
+      "      ditModel,\n      coverNoiseStrength,\n    } = req.body as GenerateBody;"
+    ],
+    [
+      "      ditModel,\n    };",
+      "      ditModel,\n      coverNoiseStrength,\n    };"
     ]
   ],
   "App.tsx": [
@@ -57,6 +77,12 @@
     [
       "                onAudioSelectionApplied={() => setPendingAudioSelection(null)}\n              />",
       "                onAudioSelectionApplied={() => setPendingAudioSelection(null)}\n                onCancel={handleCancelGeneration}\n              />"
+    ]
+  ],
+  "types.ts": [
+    [
+      "  audioCoverStrength?: number;\n",
+      "  audioCoverStrength?: number;\n  coverNoiseStrength?: number;\n"
     ]
   ]
 }
