@@ -103,7 +103,7 @@ export const guides = [
   ],
   [
     "Build a song from a chorus",
-    "Record just your chorus in Record. Step 1: on Base / XL-Base models, choose Add band to vocal (Complete) to generate drums, bass, guitar and keyboard around your vocal — then optionally load that result and run Remix to upgrade the singer! (On Turbo, start with Full band or Remix.) Step 2: load your favorite take from Load song…, choose Add before (intro / verse), write [Intro] and [Verse 1], and press Create. Step 3: load that result from Load song…, choose Continue (add after), write [Verse 2], [Chorus] and [Outro], and press Create.",
+    "Record your chorus (12–20 s works best; clips under 11 s automatically loop 2× for clean vocals). Step 1: pick Full band (pro singer + band) — it sets Remix Strength 0.30, Melody Retention 0.0, and 50 steps on Base/XL-Base. Write your [Chorus] lyrics (repeated twice if looped) and describe your genre & instruments in Style, then press Create. Step 2: load your favorite take from Load song…, choose Add before (intro / verse), write [Intro] and [Verse 1], and press Create. Step 3: load that result from Load song…, choose Continue (add after), write [Verse 2], [Chorus] and [Outro], and press Create.",
   ],
   [
     "Replace a chorus",

@@ -22,10 +22,11 @@ type Props = {
   ) => Promise<void>;
   lock: (b: boolean) => void;
 };
-function wav(b: AudioBuffer, start: number, end: number) {
+function wav(b: AudioBuffer, start: number, end: number, repeats = 1) {
   const n = Math.min(b.numberOfChannels, 2),
     offset = Math.floor(start * b.sampleRate);
-  const frames = Math.min(b.length, Math.round(end * b.sampleRate)) - offset;
+  const clipFrames = Math.min(b.length, Math.round(end * b.sampleRate)) - offset;
+  const frames = clipFrames * repeats;
   const data = new ArrayBuffer(44 + frames * n * 2),
     v = new DataView(data);
   const tag = (at: number, s: string) =>
@@ -45,12 +46,13 @@ function wav(b: AudioBuffer, start: number, end: number) {
   u(40, data.byteLength - 44);
   for (let c = 0; c < n; c++) {
     const samples = b.getChannelData(c);
-    for (let i = 0; i < frames; i++)
-      v.setInt16(
-        44 + 2 * (i * n + c),
-        Math.round(Math.max(-1, Math.min(1, samples[offset + i])) * 32767),
-        true,
-      );
+    for (let r = 0; r < repeats; r++)
+      for (let i = 0; i < clipFrames; i++)
+        v.setInt16(
+          44 + 2 * ((r * clipFrames + i) * n + c),
+          Math.round(Math.max(-1, Math.min(1, samples[offset + i])) * 32767),
+          true,
+        );
   }
   return new File([data], "Take-" + Date.now() + ".wav", { type: "audio/wav" });
 }
@@ -63,9 +65,8 @@ export function Recorder({ apply, lock, visible, isBaseModel = false, songs = []
   const [a, A] = useState(0),
     [b, B] = useState(0),
     [more, extend] = useState(30),
-    [mode, select] = useState<Action>(isBaseModel ? "Add band (Complete)" : "Continue");
+    [mode, select] = useState<Action>("Full band");
   useEffect(() => {
-    if (isBaseModel && mode === "Continue") select("Add band (Complete)");
     if (!isBaseModel && mode === "Add band (Complete)") select("Full band");
   }, [isBaseModel]);
   const [seconds, time] = useState(0),
@@ -257,14 +258,18 @@ export function Recorder({ apply, lock, visible, isBaseModel = false, songs = []
     try {
       const replace = mode === "Replace section";
       const before = mode === "Add before";
-      const file = replace ? wav(buf, 0, buf.duration) : wav(buf, a, b);
+      const isCover = mode === "Remix" || mode === "Full band";
+      const clipLen = b - a;
+      // ACE-Step requires >=10s for clean vocal articulation; auto-loop short chorus takes 2x
+      const repeats = isCover && clipLen > 0.2 && clipLen < 11 ? 2 : 1;
+      const file = replace ? wav(buf, 0, buf.duration) : wav(buf, a, b, repeats);
       if (file.size > 50 * 1024 * 1024)
         throw Error("Select a shorter take. Uploads are limited to 50 MB.");
       await apply(
         file,
         mode,
-        replace ? a : before ? -more : Math.max(0, b - a - 1),
-        replace ? b : before ? Math.min(1, (b - a) * 0.25) : b - a + more,
+        replace ? a : before ? -more : Math.max(0, clipLen - 1),
+        replace ? b : before ? Math.min(1, clipLen * 0.25) : clipLen + more,
       );
     } catch (e) {
       fail(String(e));
@@ -438,16 +443,16 @@ export function Recorder({ apply, lock, visible, isBaseModel = false, songs = []
                 if (next === "Add before" && more > 60) extend(30);
               }}
             >
+              <option value="Full band">Full band (pro singer + band)</option>
+              <option value="Remix">Remix (closer to your take)</option>
+              <option value="Add before">Add before (intro / verse)</option>
+              <option value="Continue">Continue (add after)</option>
+              <option value="Replace section">Replace section</option>
               {isBaseModel && (
                 <option value="Add band (Complete)">
                   Add band to vocal (Complete)
                 </option>
               )}
-              <option value="Full band">Full band (upgrade + band)</option>
-              <option value="Remix">Remix (keep melody, new singer)</option>
-              <option value="Add before">Add before (intro / verse)</option>
-              <option value="Continue">Continue (add after)</option>
-              <option value="Replace section">Replace section</option>
               <option value="Inspiration">Inspiration (style reference)</option>
             </select>
             {(mode === "Continue" || mode === "Add before") && (
@@ -477,17 +482,17 @@ export function Recorder({ apply, lock, visible, isBaseModel = false, songs = []
           <p>
             {
               {
-                "Add band (Complete)":
-                  "Keeps your vocal melody and generates matching drums, bass, guitar & keyboard around it (Base / XL-Base model).",
+                "Full band":
+                  "Best for turning a sung chorus into a pro singer + full band while keeping your melody (Remix Strength 0.30, Melody Retention 0.0). Short clips (<11 s) auto-loop 2× for clean vocals — repeat your chorus lines twice in Lyrics!",
+                Remix:
+                  "Re-sings your take a bit closer to your original phrasing (Remix Strength 0.40, Melody Retention 0.0). Short clips (<11 s) auto-loop 2× for clean vocals.",
                 Continue: "Extends after your selection with a 1-second overlap.",
                 "Add before":
                   "Generates an intro or verse leading right into your selection.",
                 "Replace section":
                   "Repaints the highlighted range inside the full recording.",
-                Remix:
-                  "Re-sings your take in a new voice/style while keeping the melody. Lower Remix Strength to change the voice more.",
-                "Full band":
-                  "Builds a full band and new singer around your melody. Add your genre & instruments in Style!",
+                "Add band (Complete)":
+                  "Experimental Base mode that attempts to keep your raw vocal and add instruments.",
                 Inspiration: "Uses this sound as a style reference for a new 60 s song.",
               }[mode]
             }{" "}
@@ -496,19 +501,9 @@ export function Recorder({ apply, lock, visible, isBaseModel = false, songs = []
           <details>
             <summary>Build a whole song from just a chorus</summary>
             <p>
-              <strong>1.</strong> Record your chorus →{" "}
-              {isBaseModel ? (
-                <>
-                  pick <b>Add band to vocal (Complete)</b> to build a band
-                  around your melody (then optionally run <b>Remix</b> on that
-                  result to upgrade the singer!).
-                </>
-              ) : (
-                <>
-                  pick <b>Full band</b> (or <b>Remix</b>) → <b>Use take</b> →
-                  write your <code>[Chorus]</code> lyrics → <b>Create</b>.
-                </>
-              )}
+              <strong>1.</strong> Record your chorus (sing it twice so it’s 12–20 s, or let short clips auto-loop 2×) → pick{" "}
+              <b>Full band (pro singer + band)</b> → <b>Use take</b> → write your{" "}
+              <code>[Chorus]</code> lyrics (twice if looped) + genre/instruments in Style → <b>Create</b>.
               <br />
               <strong>2.</strong> Pick the take you like from{" "}
               <b>Load song…</b> → choose <b>Add before</b> (e.g. 30 s) → write{" "}
