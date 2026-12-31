@@ -22,7 +22,8 @@ export const LogoPreview: React.FC<LogoPreviewProps> = ({
         aria-label="Preview PP Man Studio logo"
         className={className}
       >
-        <img src="/pp-man.jpg" alt="PP Man Studio" className={imgClassName} />
+        <img src="/pp-man.jpg" alt="PP Man Studio" className={`${imgClassName} dark:hidden`} />
+        <img src="/pp-man-dark.jpg" alt="PP Man Studio" className={`${imgClassName} hidden dark:block`} />
       </button>
       {createPortal(
         <dialog
@@ -38,7 +39,12 @@ export const LogoPreview: React.FC<LogoPreviewProps> = ({
             <img
               src="/pp-man.jpg"
               alt="PP Man Studio"
-              className="block w-[min(86vw,86dvh,760px)] h-[min(86vw,86dvh,760px)] object-contain rounded-3xl shadow-2xl"
+              className="block dark:hidden w-[min(86vw,86dvh,760px)] h-[min(86vw,86dvh,760px)] object-contain rounded-3xl shadow-2xl"
+            />
+            <img
+              src="/pp-man-dark.jpg"
+              alt="PP Man Studio"
+              className="hidden dark:block w-[min(86vw,86dvh,760px)] h-[min(86vw,86dvh,760px)] object-contain rounded-3xl shadow-2xl"
             />
             <button
               type="button"

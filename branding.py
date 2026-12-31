@@ -4,6 +4,7 @@ def brand(ui):
     import shutil
     (ui/'public').mkdir(exist_ok=True)
     shutil.copyfile(Path(__file__).parent/'studio/pp-man.jpg',ui/'public/pp-man.jpg')
+    shutil.copyfile(Path(__file__).parent/'studio/pp-man-dark.jpg',ui/'public/pp-man-dark.jpg')
     for name in ['index.html','components/UsernameModal.tsx','components/SettingsModal.tsx','App.tsx','types.ts','components/ShareModal.tsx',
                  'components/SongProfile.tsx','components/Sidebar.tsx','components/CreatePanel.tsx',
                  'components/Studio.tsx','i18n/translations.ts','server/src/index.ts']:
