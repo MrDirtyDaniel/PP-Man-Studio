@@ -78,7 +78,8 @@ export function MelodyEditor({
   const [mixMode, setMixMode] = useState<MixMode>(sourceBuf ? "tuned" : "midi");
   const [backingLevel, setBackingLevel] = useState(0.85);
   const [loop2x, setLoop2x] = useState(clipDur < 11);
-  const [playing, setPlaying] = useState(false);
+  const [playKind, setPlayKind] = useState<"guide" | "midi" | null>(null);
+  const playing = playKind !== null;
   const [playTime, setPlayTime] = useState(-1);
   const [busy, setBusy] = useState(false);
 
@@ -138,7 +139,7 @@ export function MelodyEditor({
       // already stopped
     }
     srcRef.current = null;
-    setPlaying(false);
+    setPlayKind(null);
     setPlayTime(-1);
   }
 
@@ -337,7 +338,10 @@ export function MelodyEditor({
     addNoteAt(start, midi);
   }
 
-  function buildRendered(repeats: number) {
+  function buildRendered(
+    repeats: number,
+    overrides?: { mixMode?: MixMode; groove?: GrooveStyle },
+  ) {
     return renderGuidedMono({
       sourceBuf,
       startSec,
@@ -345,22 +349,26 @@ export function MelodyEditor({
       notes,
       chords,
       bpm,
-      groove,
-      mixMode,
+      groove: overrides?.groove ?? groove,
+      mixMode: overrides?.mixMode ?? mixMode,
       repeats,
       backingLevel,
     });
   }
 
-  function playPreview() {
-    if (playing) {
+  function playPreview(kind: "guide" | "midi" = "guide") {
+    if (playKind === kind) {
       stopPreview();
       return;
     }
+    if (playKind !== null) stopPreview();
     const ac = getAc();
     void ac.resume();
     // Preview single cycle (fast & maps directly to the piano roll playhead!)
-    const { samples, sampleRate } = buildRendered(1);
+    const { samples, sampleRate } = buildRendered(
+      1,
+      kind === "midi" ? { mixMode: "midi", groove: "none" } : undefined,
+    );
     const buf = ac.createBuffer(1, samples.length, sampleRate);
     buf.getChannelData(0).set(samples);
 
@@ -379,7 +387,7 @@ export function MelodyEditor({
       if (srcRef.current === node) stopPreview();
     };
     node.start();
-    setPlaying(true);
+    setPlayKind(kind);
 
     function tick() {
       const elapsed = ac.currentTime - playStartWall.current;
@@ -797,9 +805,19 @@ export function MelodyEditor({
       {/* Playback & Apply bar */}
       <div className="st-midi-foot">
         <div className="st-row" style={{ gap: 8 }}>
-          <button type="button" onClick={playPreview} disabled={busy}>
-            {playing ? <Square /> : <Play />}
-            {playing ? "Stop guide" : "Preview guide"}
+          <button type="button" onClick={() => playPreview("guide")} disabled={busy}>
+            {playKind === "guide" ? <Square /> : <Play />}
+            {playKind === "guide" ? "Stop guide" : "Preview guide"}
+          </button>
+          <button
+            type="button"
+            onClick={() => playPreview("midi")}
+            disabled={busy || !notes.length}
+            aria-pressed={playKind === "midi"}
+            title="Play only the piano-roll MIDI notes (no voice or drums) to verify pitches"
+          >
+            {playKind === "midi" ? <Square /> : <Play />}
+            {playKind === "midi" ? "Stop MIDI" : "Play MIDI only"}
           </button>
           <button
             type="button"
