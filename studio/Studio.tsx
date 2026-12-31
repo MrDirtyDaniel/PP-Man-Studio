@@ -15,7 +15,7 @@ import {
   AudioLines,
   ChevronRight,
 } from "lucide-react";
-import { Recorder, Action } from "./Recorder";
+import { Recorder, Action, SongChoice } from "./Recorder";
 import { examples, guides } from "./studioData";
 import "./studio.css";
 
@@ -30,6 +30,7 @@ const titles = [
 type Props = {
   lyrics: string;
   style: string;
+  songs?: SongChoice[];
   arrange: (s: string) => void;
   preset: (style: string, lyrics: string, bpm: number) => void;
   take: (file: File, mode: Action, start: number, end: number) => Promise<void>;
@@ -396,11 +397,14 @@ export function Studio(props: Props) {
           <div hidden={tab !== 0} className="st-take">
             <Recorder
               visible={visible && tab === 0}
+              songs={props.songs}
               lock={lock}
               apply={async (...args) => {
                 await props.take(...args);
                 done(
-                  args[1] + " ready. Review Style and Lyrics before creating.",
+                  args[1] === "Add before"
+                    ? "Add before ready. Write your [Intro] / [Verse 1] lyrics and press Create."
+                    : args[1] + " ready. Review Style and Lyrics before creating.",
                 );
               }}
             />

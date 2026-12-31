@@ -2,9 +2,16 @@ import React, { useEffect, useRef, useState } from "react";
 import { Mic, Pause, Play, Square, Download, FolderOpen } from "lucide-react";
 
 export type Action =
-  "Continue" | "Replace section" | "Remix" | "Full band" | "Inspiration";
+  | "Continue"
+  | "Add before"
+  | "Replace section"
+  | "Remix"
+  | "Full band"
+  | "Inspiration";
+export type SongChoice = { id: string; title: string; audioUrl: string };
 type Props = {
   visible: boolean;
+  songs?: SongChoice[];
   apply: (
     file: File,
     mode: Action,
@@ -45,7 +52,7 @@ function wav(b: AudioBuffer, start: number, end: number) {
   }
   return new File([data], "Take-" + Date.now() + ".wav", { type: "audio/wav" });
 }
-export function Recorder({ apply, lock, visible }: Props) {
+export function Recorder({ apply, lock, visible, songs = [] }: Props) {
   const [devices, devicesTo] = useState<MediaDeviceInfo[]>([]),
     [device, choose] = useState("");
   const [status, set] = useState("Ready"),
@@ -243,14 +250,15 @@ export function Recorder({ apply, lock, visible }: Props) {
     lock(true);
     try {
       const replace = mode === "Replace section";
+      const before = mode === "Add before";
       const file = replace ? wav(buf, 0, buf.duration) : wav(buf, a, b);
       if (file.size > 50 * 1024 * 1024)
         throw Error("Select a shorter take. Uploads are limited to 50 MB.");
       await apply(
         file,
         mode,
-        replace ? a : Math.max(0, b - a - 1),
-        replace ? b : b - a + more,
+        replace ? a : before ? -more : Math.max(0, b - a - 1),
+        replace ? b : before ? Math.min(1, (b - a) * 0.25) : b - a + more,
       );
     } catch (e) {
       fail(String(e));
@@ -290,6 +298,36 @@ export function Recorder({ apply, lock, visible }: Props) {
             }}
           />
         </label>
+        {songs.length > 0 && (
+          <select
+            aria-label="Load a generated song"
+            defaultValue=""
+            disabled={active || busy}
+            onChange={async (e) => {
+              const url = e.target.value;
+              e.target.value = "";
+              if (!url) return;
+              fail("");
+              lock(true);
+              set("Opening");
+              try {
+                const res = await fetch(url);
+                if (!res.ok) throw Error("Could not load that song.");
+                await decode(await res.blob());
+              } catch {
+                reset();
+                fail("Could not load that song. Try again or import the file.");
+              }
+            }}
+          >
+            <option value="">Load song…</option>
+            {songs.map((s) => (
+              <option key={s.id} value={s.audioUrl}>
+                {s.title}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       <div className="st-scope">
         <div className="st-row">
@@ -388,27 +426,35 @@ export function Recorder({ apply, lock, visible }: Props) {
             <select
               aria-label="Use recording"
               value={mode}
-              onChange={(e) => select(e.target.value as Action)}
+              onChange={(e) => {
+                const next = e.target.value as Action;
+                select(next);
+                if (next === "Add before" && more > 60) extend(30);
+              }}
             >
-              {[
-                "Continue",
-                "Replace section",
-                "Remix",
-                "Full band",
-                "Inspiration",
-              ].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
+              <option value="Continue">Continue (add after)</option>
+              <option value="Add before">Add before (intro / verse)</option>
+              <option value="Replace section">Replace section</option>
+              <option value="Remix">Remix (keep melody, new singer)</option>
+              <option value="Full band">Full band (upgrade + band)</option>
+              <option value="Inspiration">Inspiration (style reference)</option>
             </select>
-            {mode === "Continue" && (
+            {(mode === "Continue" || mode === "Add before") && (
               <select
-                aria-label="Extension length"
+                aria-label={
+                  mode === "Add before" ? "Intro length" : "Extension length"
+                }
                 value={more}
                 onChange={(e) => extend(+e.target.value)}
               >
-                {[15, 30, 60, 90].map((n) => (
+                {(mode === "Add before"
+                  ? [15, 30, 45, 60]
+                  : [15, 30, 45, 60, 90]
+                ).map((n) => (
                   <option key={n} value={n}>
-                    Add {n} seconds
+                    {mode === "Add before"
+                      ? `Add ${n} s before`
+                      : `Add ${n} s after`}
                   </option>
                 ))}
               </select>
@@ -420,17 +466,37 @@ export function Recorder({ apply, lock, visible }: Props) {
           <p>
             {
               {
-                Continue: "Extends your selection with a one-second overlap.",
+                Continue: "Extends after your selection with a 1-second overlap.",
+                "Add before":
+                  "Generates an intro or verse leading right into your selection.",
                 "Replace section":
                   "Repaints the highlighted range inside the full recording.",
-                Remix: "Reinterprets your selection in a new style.",
+                Remix:
+                  "Re-sings your take in a new voice/style. Lower Advanced → Audio Cover Strength (0.5–0.8) to smooth pitch more.",
                 "Full band":
-                  "Remixes your take with a band prompt. The performance may change.",
+                  "Covers your take with a full band and new singer. Lower Audio Cover Strength (0.5–0.8) for more freedom.",
                 Inspiration: "Uses this sound as a style reference.",
               }[mode]
             }{" "}
-            Use take saves it in your local audio library and opens Custom.
+            Use take saves it locally and opens Custom.
           </p>
+          <details>
+            <summary>Build a whole song from just a chorus</summary>
+            <p>
+              <strong>1.</strong> Record your chorus → pick{" "}
+              <b>Full band</b> (or <b>Remix</b>) → <b>Use take</b> → write your{" "}
+              <code>[Chorus]</code> lyrics → <b>Create</b>.
+              <br />
+              <strong>2.</strong> Pick the take you like from{" "}
+              <b>Load song…</b> → choose <b>Add before</b> (e.g. 30 s) → write{" "}
+              <code>[Intro]</code> / <code>[Verse 1]</code> → <b>Create</b>.
+              <br />
+              <strong>3.</strong> Pick that song from <b>Load song…</b> →
+              choose <b>Continue (add after)</b> → write{" "}
+              <code>[Verse 2]</code> / <code>[Chorus]</code> /{" "}
+              <code>[Outro]</code> → <b>Create</b>.
+            </p>
+          </details>
         </>
       ) : (
         <p>

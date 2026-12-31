@@ -102,6 +102,10 @@ export const guides = [
     "In Record choose Continue and enter how many seconds to add. The tool selects Repaint and overlaps the last second. Add your next lyrics and describe the transition in Style. The voice and playing may change.",
   ],
   [
+    "Build a song from a chorus",
+    "Record just your chorus in Record. Step 1: choose Full band (or Remix) with your [Chorus] lyrics to get a stronger singer on your melody. Lower Advanced → Audio Cover Strength (0.5–0.8) if you want the pitch smoothed more. Step 2: load your favorite take from Load song…, choose Add before (intro / verse), write [Intro] and [Verse 1], and press Create. Step 3: load that result from Load song…, choose Continue (add after), write [Verse 2], [Chorus] and [Outro], and press Create.",
+  ],
+  [
     "Replace a chorus",
     "Open a recording or import a finished song in Record. Choose Replace section and mark the start and end using the trim controls. Preview the selection. Apply, then describe the replacement and supply the lyrics. Repaint works in seconds, not by section name.",
   ],
