@@ -35,20 +35,31 @@ def brand(ui):
                 s=s[:start]+'<UpdateNotice expanded={isOpen} />'+s[end:]
             s=s.replace('text-lg font-bold text-zinc-900 dark:text-white whitespace-nowrap','text-sm tracking-tight font-bold text-zinc-900 dark:text-white whitespace-nowrap').replace('w-[200px]','w-[222px]')
         if name.endswith('Studio.tsx'):
-            s=s.replace('<AudioLines /> Studio','<AudioLines /> PP Man Studio').replace('aria-label="Studio"','aria-label="PP Man Studio"')
+            s=s.replace('  AudioLines,\n','').replace('<AudioLines /> Studio','PP Man Studio').replace('aria-label="Studio"','aria-label="PP Man Studio"')
         if name=='index.html':
             s=s.replace('type="image/svg+xml" href="/favicon.svg"', 'type="image/jpeg" href="/pp-man.jpg"')
-        if name.endswith('Sidebar.tsx') and '/pp-man.jpg' not in s:
-            i=s.index('<svg',s.index('Logo & Brand'))
-            j=s.index('</svg>',i)+6
-            s=s[:i]+'<img src="/pp-man.jpg" alt="PP Man Studio" width="44" height="44" style={{borderRadius: 12}} />'+s[j:]
-            s=s.replace('w-10 h-10 rounded-full bg-gradient-to-br from-pink-500 to-purple-600','w-11 h-11 rounded-xl')
-        if name.endswith('UsernameModal.tsx') and '/pp-man.jpg' not in s:
+        if name.endswith('Sidebar.tsx') and 'LogoPreview' not in s:
+            s="import { LogoPreview } from './LogoPreview';\n"+s
+            i=s.index('      <div className="px-3 mb-8',s.index('Logo & Brand'))
+            j=s.index('        {/* Collapse/Expand Button */}',i)
+            s=s[:i]+"""      <div className={`px-3 mb-6 relative flex-shrink-0 ${isOpen ? '' : 'flex flex-col items-center gap-2'}`}>
+        <LogoPreview
+          className="block w-full aspect-square rounded-xl overflow-hidden shadow-lg cursor-zoom-in transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"
+          imgClassName="w-full h-full object-cover"
+        />
+"""+s[j:]
+            old_btn='className="w-8 h-8 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-black dark:hover:text-white transition-colors flex-shrink-0"'
+            new_btn="""className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors flex-shrink-0 ${
+              isOpen
+                ? 'absolute top-2 right-5 bg-black/55 hover:bg-black/75 text-white backdrop-blur-sm shadow'
+                : 'hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400 hover:text-black dark:hover:text-white'
+            }`}"""
+            s=s.replace(old_btn,new_btn,1)
+        if name.endswith('UsernameModal.tsx') and 'LogoPreview' not in s:
+            s="import { LogoPreview } from './LogoPreview';\n"+s
             i=s.index('<div className="w-16',s.index('{/* Logo */}'))
             j=s.index('</div>',i)+6
-            s=s[:i]+'<img src="/pp-man.jpg" alt="PP Man Studio" width="132" height="132" style={{borderRadius: 28}} />'+s[j:]
-        if name.endswith('Studio.tsx'):
-            s=s.replace('  AudioLines,\n','').replace('<AudioLines /> PP Man Studio','<img src="/pp-man.jpg" alt="" width="36" height="36" style={{borderRadius: 10}} /> PP Man Studio')
+            s=s[:i]+'<LogoPreview className="block w-[132px] h-[132px] rounded-[28px] overflow-hidden shadow-lg cursor-zoom-in transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500" />'+s[j:]
         p.write_text(s,encoding='utf8')
 def gradio(app):
     p=app/'acestep/ui/gradio/i18n/en.json'
