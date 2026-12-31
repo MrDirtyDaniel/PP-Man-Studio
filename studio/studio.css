@@ -379,3 +379,14 @@
     animation: none;
   }
 }
+.pp-update {
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  padding:10px 0;border-radius:12px;font-size:13px;font-weight:600;
+  color:#762965;background:#f9e6f7;border:1px solid #ebc3e1;
+}
+.dark .pp-update {color:#ffd0e7;background:#341e33;border-color:#623553}
+.pp-update:hover {filter:brightness(1.12)}
+.st.pp-update-info {width:min(420px,92vw);padding:22px}
+.st.pp-update-info h2 {margin:16px 0}
+.st.pp-update-info strong {margin-top:6px;color:var(--accent)}
+.st.pp-update-info a {margin-top:20px}

@@ -15,6 +15,11 @@ New-Item -ItemType Directory -Force ace-ui | Out-Null
 Invoke-Checked tar.exe -xf ui.zip -C ace-ui --strip-components 1
 Invoke-Checked $python configure-ui.py
 $env:NODE_ENV='development'
+$env:Path="$env:LOCALAPPDATA\PPManStudio\MinGit\cmd;$env:Path"
+if(Test-Path "$PSScriptRoot\.git") {
+ $env:VITE_PP_REVISION=git.exe -C $PSScriptRoot rev-parse HEAD
+ if ($LASTEXITCODE -ne 0) {throw 'Unable to read the installed Studio version.'}
+}
 Push-Location ace-ui
 try {
  Invoke-Checked npm.cmd ci --include=dev --no-audit --no-fund
