@@ -6,6 +6,16 @@
    "import { SettingHelp } from './SettingHelp';\nimport { Studio } from './Studio';\n"
   ],
   [
+   27,
+   27,
+   "  onCancel?: () => void;\n"
+  ],
+  [
+   118,
+   118,
+   "  onCancel,\n"
+  ],
+  [
    1122,
    1122,
    "        <Studio style={style} lyrics={lyrics}\n          songs={createdSongs.filter(s=>!s.isGenerating&&s.audioUrl).map(s=>({id:s.id,title:s.title||'Untitled song',audioUrl:s.audioUrl!}))}\n          arrange={words=>{setCustomMode(true);setInstrumental(false);setLyrics(words)}}\n          preset={(caption,words,tempo)=>{\n            setCustomMode(true);setStyle(caption);setLyrics(words);setInstrumental(!words)\n            setTaskType('text2music');setBpm(tempo);setDuration(60);setBatchSize(1);setBulkCount(1)\n            setSourceAudioUrl('');setReferenceAudioUrl('');setReferenceAudioTitle('');setSourceAudioTitle('')\n            setKeyScale('');setTimeSignature('');setVocalGender('');setTitle('');setAudioCodes('')\n            setRandomSeed(true);setRepaintingStart(0);setRepaintingEnd(-1)\n          }}\n          take={async(file,mode,start,end)=>{\n            if(!token)throw Error('Choose a local username before saving.')\n            const form=new FormData();form.append('audio',file)\n            const response=await fetch('/api/reference-tracks',{method:'POST',headers:{Authorization:'Bearer '+token},body:form})\n            if(!response.ok)throw Error('Could not save the take. Download a WAV and check the local server.')\n            const {track}=await response.json()\n            setReferenceTracks(old=>[track,...old])\n            const ref=mode==='Inspiration',edit=mode==='Continue'||mode==='Add before'||mode==='Replace section'\n            const target=ref?'reference':'source'\n            if(ref){setSourceAudioUrl('');setSourceAudioTitle('')}else{setReferenceAudioUrl('');setReferenceAudioTitle('')}\n            applyAudioTargetUrl(target,track.audio_url,track.filename)\n            setAudioTab(target);setCustomMode(true);setInstrumental(false);setAudioCodes('');setDuration(-1)\n            setBatchSize(1);setBulkCount(1);setTaskType(ref?'text2music':edit?'repaint':'cover')\n            setRepaintingStart(edit?start:0);setRepaintingEnd(edit?end:-1)\n            setAudioCoverStrength(1);setShowAdvanced(edit)\n            if(mode==='Full band')setStyle(old=>[old,'Full band arrangement with warm bass, live drums, rhythm guitar and subtle keys. Preserve the tempo and vocal phrasing.'].filter(Boolean).join(' '))\n            if(mode==='Continue')setStyle(old=>old||'Continue the same tempo, instrumentation and vocal phrasing into the next section.')\n            if(mode==='Add before')setStyle(old=>old||'Build an intro and verse in the same key, tempo, and style that leads smoothly into this chorus.')\n          }}\n        />\n"
@@ -89,6 +99,11 @@
    2338,
    2339,
    "                <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"Bigger chunks can be faster but use more memory.\">{t('lmBatchChunkSize')}<SettingHelp text=\"Bigger chunks can be faster but use more memory.\"/></label>\n"
+  ],
+  [
+   2771,
+   2786,
+   "        <div className=\"flex gap-2\">\n        <button\n          onClick={handleGenerate}\n          className=\"flex-1 h-12 rounded-xl font-bold text-base flex items-center justify-center gap-2 transition-all transform active:scale-[0.98] bg-gradient-to-r from-orange-500 to-pink-600 text-white shadow-lg hover:brightness-110 disabled:opacity-75\"\n          disabled={isGenerating || !isAuthenticated}\n        >\n          <Sparkles size={18} />\n          <span>\n            {isGenerating \n              ? t('generating')\n              : bulkCount > 1\n                ? `${t('createButton')} ${bulkCount} ${t('jobs')} (${bulkCount * batchSize} ${t('variations')})`\n                : `${t('createButton')}${batchSize > 1 ? ` (${batchSize} ${t('variations')})` : ''}`\n            }\n          </span>\n        </button>\n        {isGenerating && onCancel && (\n          <button\n            type=\"button\"\n            onClick={onCancel}\n            title=\"Stop waiting and clear active generation\"\n            className=\"h-12 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 bg-red-600 hover:bg-red-500 text-white shadow-lg transition-all transform active:scale-[0.98] flex-shrink-0\"\n          >\n            <svg className=\"w-3.5 h-3.5 fill-current\" viewBox=\"0 0 16 16\"><rect x=\"2\" y=\"2\" width=\"12\" height=\"12\" rx=\"2\" /></svg>\n            Stop\n          </button>\n        )}\n        </div>\n"
   ]
  ],
  "components/EditableSlider.tsx": [

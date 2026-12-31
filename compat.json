@@ -21,6 +21,42 @@
     [
       "  const result = await client.predict('/generation_wrapper', args);\n",
       "  // Local ACE-Step 1.5 uses hidden task state and 72 public inputs.\n  const mode = args[20] === 'cover' ? 'Remix' : args[20] === 'repaint' ? 'Repaint' : 'Custom';\n  await client.predict('/_handle_mode_change', [mode]);\n  const inputs = [\n    ...args.slice(0,20), false, ...args.slice(21,26),\n    'euler', 0, 0, true, 'double', 0.05, 0.02, 'haar',\n    args[26], args[27], '128k', 48000, ...args.slice(28,37),\n    ...args.slice(38,48), 0, 0, args[48], args[49], 'balanced', 0.5,\n    0, '', false, null, null, 0, 1, 1, args[50]\n  ];\n  const result = await client.predict('/generation_wrapper', inputs);\n"
+    ],
+    [
+      "      } catch (error) {\n        console.error(`Queue processing error for ${jobId}:`, error);\n      }",
+      "      } catch (error) {\n        console.error(`Queue processing error for ${jobId}:`, error);\n        const current = activeJobs.get(jobId);\n        if (current && current.status !== 'failed') {\n          current.status = 'failed';\n          current.error = error instanceof Error ? error.message : 'Generation failed';\n        }\n      }"
+    ],
+    [
+      "  // Guard: cover/audio2audio requires a source or audio codes\n  if ((params.taskType === 'cover' || params.taskType === 'audio2audio') && !params.sourceAudioUrl && !params.audioCodes) {",
+      "  // Guard: cover/audio2audio/repaint requires a source or audio codes\n  if ((params.taskType === 'cover' || params.taskType === 'audio2audio' || params.taskType === 'repaint') && !params.sourceAudioUrl && !params.audioCodes) {"
+    ],
+    [
+      "  job.status = 'succeeded';\n  job.result = {\n    audioUrls,\n    duration: finalDuration,",
+      "  if (job.status === 'failed') {\n    console.log(`Job ${jobId}: Ignoring completion because job was cancelled`);\n    return;\n  }\n  job.status = 'succeeded';\n  job.result = {\n    audioUrls,\n    duration: finalDuration,"
+    ],
+    [
+      "export function cleanupJob(jobId: string): void {\n  activeJobs.delete(jobId);\n}",
+      "export function cancelJob(jobId: string): boolean {\n  const qIdx = jobQueue.indexOf(jobId);\n  if (qIdx !== -1) jobQueue.splice(qIdx, 1);\n  const job = activeJobs.get(jobId);\n  if (!job) return false;\n  job.status = 'failed';\n  job.error = 'Cancelled by user';\n  job.stage = 'Cancelled';\n  return true;\n}\n\nexport function cleanupJob(jobId: string): void {\n  activeJobs.delete(jobId);\n}"
+    ]
+  ],
+  "server/src/routes/generate.ts": [
+    [
+      "  cleanupJob,\n",
+      "  cancelJob,\n  cleanupJob,\n"
+    ],
+    [
+      "export default router;",
+      "router.post('/cancel-all', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {\n  try {\n    const active = await pool.query(\n      `SELECT id, acestep_task_id FROM generation_jobs\n       WHERE user_id = ? AND status IN ('pending', 'queued', 'running')`,\n      [req.user!.id]\n    );\n    await pool.query(\n      `UPDATE generation_jobs\n       SET status = 'failed', error = 'Cancelled by user', updated_at = datetime('now')\n       WHERE user_id = ? AND status IN ('pending', 'queued', 'running')`,\n      [req.user!.id]\n    );\n    for (const row of active.rows) {\n      if (row.acestep_task_id) cancelJob(row.acestep_task_id);\n    }\n    res.json({ cancelled: active.rows.length });\n  } catch (error) {\n    console.error('Cancel all jobs error:', error);\n    res.status(500).json({ error: (error as Error).message || 'Failed to cancel jobs' });\n  }\n});\n\nexport default router;"
+    ]
+  ],
+  "App.tsx": [
+    [
+      "  // Helper to cleanup a job and check if all jobs are done\n  const cleanupJob = useCallback((jobId: string, tempId: string) => {",
+      "  const handleCancelGeneration = useCallback(async () => {\n    const tempIds: string[] = [];\n    activeJobsRef.current.forEach(({ tempId, pollInterval }) => {\n      clearInterval(pollInterval);\n      tempIds.push(tempId);\n    });\n    activeJobsRef.current.clear();\n    setSongs(prev => prev.filter(s => !tempIds.includes(s.id) && !s.isGenerating));\n    setActiveJobCount(0);\n    setIsGenerating(false);\n    if (token) {\n      try {\n        await fetch('/api/generate/cancel-all', {\n          method: 'POST',\n          headers: { Authorization: 'Bearer ' + token },\n        });\n      } catch {\n        // Backend may need a restart after updating; local state is already cleared.\n      }\n    }\n    showToast('Generation stopped', 'info');\n  }, [token]);\n\n  // Helper to cleanup a job and check if all jobs are done\n  const cleanupJob = useCallback((jobId: string, tempId: string) => {"
+    ],
+    [
+      "                onAudioSelectionApplied={() => setPendingAudioSelection(null)}\n              />",
+      "                onAudioSelectionApplied={() => setPendingAudioSelection(null)}\n                onCancel={handleCancelGeneration}\n              />"
     ]
   ]
 }
