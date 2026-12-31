@@ -1,0 +1,106 @@
+{
+ "components/CreatePanel.tsx": [
+  [
+   0,
+   0,
+   "import { SettingHelp } from './SettingHelp';\nimport { Studio } from './Studio';\n"
+  ],
+  [
+   1122,
+   1122,
+   "        <Studio style={style} lyrics={lyrics}\n          arrange={words=>{setCustomMode(true);setInstrumental(false);setLyrics(words)}}\n          preset={(caption,words,tempo)=>{\n            setCustomMode(true);setStyle(caption);setLyrics(words);setInstrumental(!words)\n            setTaskType('text2music');setBpm(tempo);setDuration(60);setBatchSize(1);setBulkCount(1)\n            setSourceAudioUrl('');setReferenceAudioUrl('');setReferenceAudioTitle('');setSourceAudioTitle('')\n            setKeyScale('');setTimeSignature('');setVocalGender('');setTitle('');setAudioCodes('')\n            setRandomSeed(true);setRepaintingStart(0);setRepaintingEnd(-1)\n          }}\n          take={async(file,mode,start,end)=>{\n            if(!token)throw Error('Choose a local username before saving.')\n            const form=new FormData();form.append('audio',file)\n            const response=await fetch('/api/reference-tracks',{method:'POST',headers:{Authorization:'Bearer '+token},body:form})\n            if(!response.ok)throw Error('Could not save the take. Download a WAV and check the local server.')\n            const {track}=await response.json()\n            setReferenceTracks(old=>[track,...old])\n            const ref=mode==='Inspiration',edit=mode==='Continue'||mode==='Replace section'\n            const target=ref?'reference':'source'\n            if(ref){setSourceAudioUrl('');setSourceAudioTitle('')}else{setReferenceAudioUrl('');setReferenceAudioTitle('')}\n            applyAudioTargetUrl(target,track.audio_url,track.filename)\n            setAudioTab(target);setCustomMode(true);setInstrumental(false);setAudioCodes('');setDuration(-1)\n            setBatchSize(1);setBulkCount(1);setTaskType(ref?'text2music':edit?'repaint':'cover')\n            setRepaintingStart(edit?start:0);setRepaintingEnd(edit?end:-1)\n            setAudioCoverStrength(1);setShowAdvanced(edit)\n            if(mode==='Full band')setStyle(old=>[old,'Full band arrangement with warm bass, live drums, rhythm guitar and subtle keys. Preserve the tempo and vocal phrasing.'].filter(Boolean).join(' '))\n            if(mode==='Continue')setStyle(old=>old||'Continue the same tempo, instrumentation and vocal phrasing into the next section.')\n          }}\n        />\n"
+  ],
+  [
+   1292,
+   1292,
+   "              title=\"Length in seconds. Try 60 for a first take. Auto lets the model decide.\"\n"
+  ],
+  [
+   1298,
+   1299,
+   ""
+  ],
+  [
+   1911,
+   1911,
+   "              title=\"Length in seconds. Try 60 for a first take. Auto lets the model decide.\"\n"
+  ],
+  [
+   1998,
+   1999,
+   "                <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"Deterministic is more repeatable; stochastic adds randomness.\">{t('inferMethod')}<SettingHelp text=\"Deterministic is more repeatable; stochastic adds randomness.\"/></label>\n"
+  ],
+  [
+   2169,
+   2170,
+   "                  <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"Words or ideas to steer the lyric model away from.\">{t('lmNegativePrompt')}<SettingHelp text=\"Words or ideas to steer the lyric model away from.\"/></label>\n"
+  ],
+  [
+   2186,
+   2187,
+   "              <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"Advanced: precomputed audio codes for conditioning.\">{t('audioCodes')}<SettingHelp text=\"Advanced: precomputed audio codes for conditioning.\"/></label>\n"
+  ],
+  [
+   2224,
+   2225,
+   "                <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"Choose text-to-music or audio-based modes.\">{t('taskType')}<SettingHelp text=\"Choose text-to-music or audio-based modes.\"/></label>\n"
+  ],
+  [
+   2237,
+   2238,
+   "                <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"How strongly the source audio shapes the result.\">{t('audioCoverStrength')}<SettingHelp text=\"How strongly the source audio shapes the result.\"/></label>\n"
+  ],
+  [
+   2252,
+   2253,
+   "                <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"Start time for the region to repaint (seconds).\">{t('repaintingStart')}<SettingHelp text=\"Start time for the region to repaint (seconds).\"/></label>\n"
+  ],
+  [
+   2262,
+   2263,
+   "                <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"End time for the region to repaint (seconds).\">{t('repaintingEnd')}<SettingHelp text=\"End time for the region to repaint (seconds).\"/></label>\n"
+  ],
+  [
+   2274,
+   2275,
+   "              <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"Additional directives to guide generation.\">{t('instruction')}<SettingHelp text=\"Additional directives to guide generation.\"/></label>\n"
+  ],
+  [
+   2288,
+   2289,
+   "                <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"Fraction of the diffusion process to start applying guidance.\">{t('cfgIntervalStart')}<SettingHelp text=\"Fraction of the diffusion process to start applying guidance.\"/></label>\n"
+  ],
+  [
+   2300,
+   2301,
+   "                <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"Fraction of the diffusion process to stop applying guidance.\">{t('cfgIntervalEnd')}<SettingHelp text=\"Fraction of the diffusion process to stop applying guidance.\"/></label>\n"
+  ],
+  [
+   2314,
+   2315,
+   "              <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"Override the default timestep schedule (advanced).\">{t('customTimesteps')}<SettingHelp text=\"Override the default timestep schedule (advanced).\"/></label>\n"
+  ],
+  [
+   2326,
+   2327,
+   "                <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"Scales score-based guidance (advanced).\">{t('scoreScale')}<SettingHelp text=\"Scales score-based guidance (advanced).\"/></label>\n"
+  ],
+  [
+   2338,
+   2339,
+   "                <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title=\"Bigger chunks can be faster but use more memory.\">{t('lmBatchChunkSize')}<SettingHelp text=\"Bigger chunks can be faster but use more memory.\"/></label>\n"
+  ]
+ ],
+ "components/EditableSlider.tsx": [
+  [
+   0,
+   0,
+   "import { SettingHelp } from './SettingHelp';\n"
+  ],
+  [
+   66,
+   67,
+   "        <label className=\"text-xs font-medium text-zinc-600 dark:text-zinc-400\" title={title}>{label}<SettingHelp text={title||helpText||''}/></label>\n"
+  ]
+ ]
+}

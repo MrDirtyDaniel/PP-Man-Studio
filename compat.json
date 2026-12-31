@@ -1,0 +1,26 @@
+{
+  "server/src/index.ts": [
+    [
+      "// Start server on all interfaces for LAN access\napp.listen(config.port, '0.0.0.0', () => {\n",
+      "// Start server on loopback\napp.listen(config.port, '127.0.0.1', () => {\n"
+    ],
+    [
+      "  // Show LAN access info\n  import('os').then(os => {\n    const nets = os.networkInterfaces();\n    for (const name of Object.keys(nets)) {\n      for (const net of nets[name] || []) {\n        if (net.family === 'IPv4' && !net.internal) {\n          console.log(`LAN access: http://${net.address}:${config.port}`);\n        }\n      }\n    }\n  });\n",
+      ""
+    ]
+  ],
+  "server/src/services/acestep.ts": [
+    [
+      "      console.error(`Job ${jobId}: Gradio generation failed, trying Python spawn fallback`, error);\n      // Fall through to Python spawn\n",
+      "      throw error;\n"
+    ],
+    [
+      "  // Fallback: Python spawn\n  await processGenerationViaPython(jobId, params, job);\n",
+      "  throw new Error('ACE-Step is offline. Restart RUN ME TO START.bat.');\n"
+    ],
+    [
+      "  const result = await client.predict('/generation_wrapper', args);\n",
+      "  // Local ACE-Step 1.5 uses hidden task state and 72 public inputs.\n  const mode = args[20] === 'cover' ? 'Remix' : args[20] === 'repaint' ? 'Repaint' : 'Custom';\n  await client.predict('/_handle_mode_change', [mode]);\n  const inputs = [\n    ...args.slice(0,20), false, ...args.slice(21,26),\n    'euler', 0, 0, true, 'double', 0.05, 0.02, 'haar',\n    args[26], args[27], '128k', 48000, ...args.slice(28,37),\n    ...args.slice(38,48), 0, 0, args[48], args[49], 'balanced', 0.5,\n    0, '', false, null, null, 0, 1, 1, args[50]\n  ];\n  const result = await client.predict('/generation_wrapper', inputs);\n"
+    ]
+  ]
+}

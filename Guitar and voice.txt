@@ -1,0 +1,40 @@
+QUICK START IN PP MAN STUDIO
+
+1. Open RUN ME TO START.bat and wait for your browser.
+2. On Create, click Record under Studio. Choose your input and press Record.
+   Allow microphone access. You can also import an audio file.
+3. Play 20-30 seconds of guitar and sing. Stop and listen with Play selection.
+   Adjust Start and End to trim the selection. Save WAV keeps a separate copy.
+4. Choose Continue, select Add 30 seconds, then Use take. Your recording is
+   saved in the local audio library. This also fills in the Repaint settings.
+5. Edit Style and add your own next lyrics. Check Vocal or Instrumental,
+   then click Create. Try several versions. The original voice may change.
+
+Choose Replace section to regenerate just the selected part of the full take.
+Full band makes a remix. It can change the original guitar and voice.
+For prompts or examples, see Studio > Learn and Studio > Examples.
+
+ALTERNATIVE METHOD IN GRADIO
+
+RECORD A SONG IDEA WITH GUITAR AND VOICE
+
+1. Double-click RUN ME TO START.bat. Wait until the music page opens.
+2. Leave the black window open. Open a second browser tab and go to
+   http://127.0.0.1:7860 for Gradio, the recording interface.
+3. Select Repaint. In Source Audio, choose the microphone, allow access,
+   record 20-30 seconds of your own guitar and singing, then stop.
+   Listen back. Keep a copy of the original if you like it.
+4. To continue a 20-second recording, set Repainting Start to 19 and
+   Repainting End to 50. This lets the last second blend into 30 new seconds.
+   For a different clip, use its length minus 1 and its length plus 30.
+   End = -1 stops at the original end, so enter an actual number.
+5. In Music Caption, describe what should come next. For example,
+   "Acoustic folk, steady fingerpicked guitar, warm intimate vocal,
+   soft bass and brushed drums enter for the chorus, same tempo."
+   For a sung continuation, include your own next lyrics in Lyrics.
+6. Click Generate Music. Listen to the transition and try another take.
+   The voice or playing may change. Keep the original file separately.
+
+To rework the whole performance, choose Remix instead. The main music UI
+also accepts files you already recorded. Use Source Audio for the song
+itself. Reference Audio is for sound and style guidance.

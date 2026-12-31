@@ -1,0 +1,14 @@
+/app/
+/ace-ui/
+/node-*/
+/cache/
+/tools/
+/python/
+/*.zip
+/settings.txt
+/Tell Daniel.txt
+/.installed*
+/.build-*/
+.env*
+__pycache__/
+*.log
