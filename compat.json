@@ -11,6 +11,30 @@
   ],
   "server/src/services/acestep.ts": [
     [
+      "  // Guard: cover/repaint modes require source audio to be loadable\n  const needsSource = params.taskType === 'cover' || params.taskType === 'audio2audio' || params.taskType === 'repaint';",
+      "  // Guard: audio-input modes require source audio to be loadable\n  const needsSource = ['cover', 'audio2audio', 'repaint', 'complete', 'lego', 'extract'].includes(params.taskType || '');"
+    ],
+    [
+      "    params.instruction || 'Fill the audio semantic mask with the style described in the text prompt.', // 17: Instruction\n    params.audioCoverStrength ?? 1.0,                             // 18: Audio Cover Strength\n    0.0,                                                          // 19: Cover Noise Strength (ACE-Step v1.5 new param, default 0.0)\n",
+      "    params.instruction || (\n      (params.taskType === 'cover' || params.taskType === 'audio2audio')\n        ? 'Generate audio semantic tokens based on the given conditions:'\n        : params.taskType === 'repaint'\n          ? 'Repaint the mask area based on the given conditions:'\n          : params.taskType === 'complete'\n            ? `Complete the input track with ${(params.completeTrackClasses?.length ? params.completeTrackClasses : ['drums', 'bass', 'guitar', 'keyboard']).join(', ')}:`\n            : params.taskType === 'lego'\n              ? `Generate the ${params.trackName || 'guitar'} track based on the audio context:`\n              : params.taskType === 'extract'\n                ? `Extract the ${params.trackName || 'vocals'} track from the audio:`\n                : 'Fill the audio semantic mask based on the given conditions:'\n    ), // 17: Instruction\n    params.audioCoverStrength ?? 1.0,                             // 18: Audio Cover Strength (LM Codes Strength)\n    (params.taskType === 'cover' || params.taskType === 'audio2audio')\n      ? Math.min(Math.max(params.coverNoiseStrength ?? 0.15, 0), 1)\n      : 0.0,                                                      // 19: Cover Strength (Melody Retention)\n"
+    ],
+    [
+      "    params.completeTrackClasses || [],                            // 45: Track Names",
+      "    (params.completeTrackClasses && params.completeTrackClasses.length > 0)\n      ? params.completeTrackClasses\n      : (params.taskType === 'complete' ? ['drums', 'bass', 'guitar', 'keyboard'] : []), // 45: Track Names"
+    ],
+    [
+      "  audioCoverStrength?: number;\n",
+      "  audioCoverStrength?: number;\n  coverNoiseStrength?: number;\n"
+    ],
+    [
+      "      } catch (error) {\n        console.error(`Queue processing error for ${jobId}:`, error);\n      }",
+      "      } catch (error) {\n        console.error(`Queue processing error for ${jobId}:`, error);\n        const current = activeJobs.get(jobId);\n        if (current && current.status !== 'failed') {\n          current.status = 'failed';\n          current.error = error instanceof Error ? error.message : 'Generation failed';\n        }\n      }"
+    ],
+    [
+      "  // Guard: cover/audio2audio requires a source or audio codes\n  if ((params.taskType === 'cover' || params.taskType === 'audio2audio') && !params.sourceAudioUrl && !params.audioCodes) {",
+      "  // Guard: audio-input modes require a source or audio codes\n  if (['cover', 'audio2audio', 'repaint', 'complete', 'lego', 'extract'].includes(params.taskType || '') && !params.sourceAudioUrl && !params.audioCodes) {"
+    ],
+    [
       "      console.error(`Job ${jobId}: Gradio generation failed, trying Python spawn fallback`, error);\n      // Fall through to Python spawn\n",
       "      throw error;\n"
     ],
@@ -20,15 +44,7 @@
     ],
     [
       "  const result = await client.predict('/generation_wrapper', args);\n",
-      "  // Local ACE-Step 1.5 uses hidden task state and 72 public inputs.\n  const mode = args[20] === 'cover' ? 'Remix' : args[20] === 'repaint' ? 'Repaint' : 'Custom';\n  await client.predict('/_handle_mode_change', [mode]);\n  const inputs = [\n    ...args.slice(0,20), false, ...args.slice(21,26),\n    'euler', 0, 0, true, 'double', 0.05, 0.02, 'haar',\n    args[26], args[27], '128k', 48000, ...args.slice(28,37),\n    ...args.slice(38,48), 0, 0, args[48], args[49], 'balanced', 0.5,\n    0, '', false, null, null, 0, 1, 1, args[50]\n  ];\n  const result = await client.predict('/generation_wrapper', inputs);\n"
-    ],
-    [
-      "      } catch (error) {\n        console.error(`Queue processing error for ${jobId}:`, error);\n      }",
-      "      } catch (error) {\n        console.error(`Queue processing error for ${jobId}:`, error);\n        const current = activeJobs.get(jobId);\n        if (current && current.status !== 'failed') {\n          current.status = 'failed';\n          current.error = error instanceof Error ? error.message : 'Generation failed';\n        }\n      }"
-    ],
-    [
-      "  // Guard: cover/audio2audio requires a source or audio codes\n  if ((params.taskType === 'cover' || params.taskType === 'audio2audio') && !params.sourceAudioUrl && !params.audioCodes) {",
-      "  // Guard: cover/audio2audio/repaint requires a source or audio codes\n  if ((params.taskType === 'cover' || params.taskType === 'audio2audio' || params.taskType === 'repaint') && !params.sourceAudioUrl && !params.audioCodes) {"
+      "  // Local ACE-Step 1.5 uses hidden task state and 72 public inputs.\n  const activeModel = await getActiveModel();\n  const isTurbo = !activeModel || activeModel.includes('turbo');\n  const taskStr = String(args[20] || 'text2music');\n  const mode = taskStr === 'cover' ? 'Remix'\n    : taskStr === 'repaint' ? 'Repaint'\n    : taskStr === 'complete' ? 'Complete'\n    : taskStr === 'lego' ? 'Lego'\n    : taskStr === 'extract' ? 'Extract'\n    : 'Custom';\n  await client.predict('/_handle_mode_change', [mode]);\n  const rawSteps = Number(args[6]) || (isTurbo ? 8 : 32);\n  const safeSteps = isTurbo ? Math.min(rawSteps, 20) : (rawSteps <= 12 ? 32 : rawSteps);\n  const isThink = Boolean(args[29]);\n  const dcwEnabled = isTurbo;\n  const dcwScaler = isThink ? 0.02 : 0.05;\n  const dcwHighScaler = isThink ? 0.06 : 0.02;\n  const inputs = [\n    ...args.slice(0,6), safeSteps, ...args.slice(7,20), false, ...args.slice(21,26),\n    'euler', 0, 0, dcwEnabled, 'double', dcwScaler, dcwHighScaler, 'haar',\n    args[26], args[27], '128k', 48000, ...args.slice(28,37),\n    ...args.slice(38,48), 0, 0, args[48], args[49], 'balanced', 0.5,\n    0, '', false, null, null, 0, 1, 1, args[50]\n  ];\n  const result = await client.predict('/generation_wrapper', inputs);\n"
     ],
     [
       "  job.status = 'succeeded';\n  job.result = {\n    audioUrls,\n    duration: finalDuration,",
@@ -37,14 +53,6 @@
     [
       "export function cleanupJob(jobId: string): void {\n  activeJobs.delete(jobId);\n}",
       "export function cancelJob(jobId: string): boolean {\n  const qIdx = jobQueue.indexOf(jobId);\n  if (qIdx !== -1) jobQueue.splice(qIdx, 1);\n  const job = activeJobs.get(jobId);\n  if (!job) return false;\n  job.status = 'failed';\n  job.error = 'Cancelled by user';\n  job.stage = 'Cancelled';\n  return true;\n}\n\nexport function cleanupJob(jobId: string): void {\n  activeJobs.delete(jobId);\n}"
-    ],
-    [
-      "    params.instruction || 'Fill the audio semantic mask with the style described in the text prompt.', // 17: Instruction\n    params.audioCoverStrength ?? 1.0,                             // 18: Audio Cover Strength\n    0.0,                                                          // 19: Cover Noise Strength (ACE-Step v1.5 new param, default 0.0)\n",
-      "    params.instruction || (\n      (params.taskType === 'cover' || params.taskType === 'audio2audio')\n        ? 'Generate audio semantic tokens based on the given conditions:'\n        : params.taskType === 'repaint'\n          ? 'Repaint the mask area based on the given conditions:'\n          : 'Fill the audio semantic mask based on the given conditions:'\n    ), // 17: Instruction\n    params.audioCoverStrength ?? 1.0,                             // 18: Audio Cover Strength (LM Codes Strength)\n    (params.taskType === 'cover' || params.taskType === 'audio2audio')\n      ? Math.min(Math.max(params.coverNoiseStrength ?? 0.15, 0), 1)\n      : 0.0,                                                      // 19: Cover Strength (Melody Retention)\n"
-    ],
-    [
-      "  audioCoverStrength?: number;\n",
-      "  audioCoverStrength?: number;\n  coverNoiseStrength?: number;\n"
     ]
   ],
   "server/src/routes/generate.ts": [

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Mic, Pause, Play, Square, Download, FolderOpen } from "lucide-react";
 
 export type Action =
+  | "Add band (Complete)"
   | "Continue"
   | "Add before"
   | "Replace section"
@@ -11,6 +12,7 @@ export type Action =
 export type SongChoice = { id: string; title: string; audioUrl: string };
 type Props = {
   visible: boolean;
+  isBaseModel?: boolean;
   songs?: SongChoice[];
   apply: (
     file: File,
@@ -52,7 +54,7 @@ function wav(b: AudioBuffer, start: number, end: number) {
   }
   return new File([data], "Take-" + Date.now() + ".wav", { type: "audio/wav" });
 }
-export function Recorder({ apply, lock, visible, songs = [] }: Props) {
+export function Recorder({ apply, lock, visible, isBaseModel = false, songs = [] }: Props) {
   const [devices, devicesTo] = useState<MediaDeviceInfo[]>([]),
     [device, choose] = useState("");
   const [status, set] = useState("Ready"),
@@ -61,7 +63,11 @@ export function Recorder({ apply, lock, visible, songs = [] }: Props) {
   const [a, A] = useState(0),
     [b, B] = useState(0),
     [more, extend] = useState(30),
-    [mode, select] = useState<Action>("Continue");
+    [mode, select] = useState<Action>(isBaseModel ? "Add band (Complete)" : "Continue");
+  useEffect(() => {
+    if (isBaseModel && mode === "Continue") select("Add band (Complete)");
+    if (!isBaseModel && mode === "Add band (Complete)") select("Full band");
+  }, [isBaseModel]);
   const [seconds, time] = useState(0),
     [playing, play] = useState(false);
   const rec = useRef<MediaRecorder | undefined>(undefined),
@@ -432,11 +438,16 @@ export function Recorder({ apply, lock, visible, songs = [] }: Props) {
                 if (next === "Add before" && more > 60) extend(30);
               }}
             >
-              <option value="Continue">Continue (add after)</option>
-              <option value="Add before">Add before (intro / verse)</option>
-              <option value="Replace section">Replace section</option>
-              <option value="Remix">Remix (keep melody, new singer)</option>
+              {isBaseModel && (
+                <option value="Add band (Complete)">
+                  Add band to vocal (Complete)
+                </option>
+              )}
               <option value="Full band">Full band (upgrade + band)</option>
+              <option value="Remix">Remix (keep melody, new singer)</option>
+              <option value="Add before">Add before (intro / verse)</option>
+              <option value="Continue">Continue (add after)</option>
+              <option value="Replace section">Replace section</option>
               <option value="Inspiration">Inspiration (style reference)</option>
             </select>
             {(mode === "Continue" || mode === "Add before") && (
@@ -466,15 +477,17 @@ export function Recorder({ apply, lock, visible, songs = [] }: Props) {
           <p>
             {
               {
+                "Add band (Complete)":
+                  "Keeps your vocal melody and generates matching drums, bass, guitar & keyboard around it (Base / XL-Base model).",
                 Continue: "Extends after your selection with a 1-second overlap.",
                 "Add before":
                   "Generates an intro or verse leading right into your selection.",
                 "Replace section":
                   "Repaints the highlighted range inside the full recording.",
                 Remix:
-                  "Re-sings your take in a new voice/style (Remix Strength 0.5, Melody Retention 0.15). Lower Remix Strength to change the voice more; raise it to stay closer to your recording.",
+                  "Re-sings your take in a new voice/style while keeping the melody. Lower Remix Strength to change the voice more.",
                 "Full band":
-                  "Builds a full band and new singer around your melody (Remix Strength 0.4, Melody Retention 0.10). Add your genre & instruments in Style!",
+                  "Builds a full band and new singer around your melody. Add your genre & instruments in Style!",
                 Inspiration: "Uses this sound as a style reference for a new 60 s song.",
               }[mode]
             }{" "}
@@ -483,9 +496,19 @@ export function Recorder({ apply, lock, visible, songs = [] }: Props) {
           <details>
             <summary>Build a whole song from just a chorus</summary>
             <p>
-              <strong>1.</strong> Record your chorus → pick{" "}
-              <b>Full band</b> (or <b>Remix</b>) → <b>Use take</b> → write your{" "}
-              <code>[Chorus]</code> lyrics → <b>Create</b>.
+              <strong>1.</strong> Record your chorus →{" "}
+              {isBaseModel ? (
+                <>
+                  pick <b>Add band to vocal (Complete)</b> to build a band
+                  around your melody (then optionally run <b>Remix</b> on that
+                  result to upgrade the singer!).
+                </>
+              ) : (
+                <>
+                  pick <b>Full band</b> (or <b>Remix</b>) → <b>Use take</b> →
+                  write your <code>[Chorus]</code> lyrics → <b>Create</b>.
+                </>
+              )}
               <br />
               <strong>2.</strong> Pick the take you like from{" "}
               <b>Load song…</b> → choose <b>Add before</b> (e.g. 30 s) → write{" "}

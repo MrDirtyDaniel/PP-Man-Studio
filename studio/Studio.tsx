@@ -30,6 +30,7 @@ const titles = [
 type Props = {
   lyrics: string;
   style: string;
+  isBaseModel?: boolean;
   songs?: SongChoice[];
   arrange: (s: string) => void;
   preset: (style: string, lyrics: string, bpm: number) => void;
@@ -397,6 +398,7 @@ export function Studio(props: Props) {
           <div hidden={tab !== 0} className="st-take">
             <Recorder
               visible={visible && tab === 0}
+              isBaseModel={props.isBaseModel}
               songs={props.songs}
               lock={lock}
               apply={async (...args) => {
@@ -404,7 +406,9 @@ export function Studio(props: Props) {
                 done(
                   args[1] === "Add before"
                     ? "Add before ready. Write your [Intro] / [Verse 1] lyrics and press Create."
-                    : args[1] + " ready. Review Style and Lyrics before creating.",
+                    : args[1] === "Add band (Complete)"
+                      ? "Add band ready. Describe your genre & instruments in Style, then press Create."
+                      : args[1] + " ready. Review Style and Lyrics before creating.",
                 );
               }}
             />
