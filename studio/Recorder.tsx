@@ -1,6 +1,13 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Mic, Pause, Play, Square, Download, FolderOpen, Music } from "lucide-react";
-import { MelodyEditor, GuideMeta } from "./MelodyEditor";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Mic, Pause, Play, Square, Download, FolderOpen, Music, Headphones } from "lucide-react";
+import { MelodyEditor, GuideMeta, BackingPreset } from "./MelodyEditor";
+import {
+  GrooveStyle,
+  KeyInfo,
+  keyOptions,
+  rankProgressions,
+  renderBackingLoopMono,
+} from "./melodyEngine";
 
 export type Action =
   | "Guided remix"
@@ -75,6 +82,20 @@ export function Recorder({ apply, lock, visible, isBaseModel = false, songs = []
   const [seconds, time] = useState(0),
     [playing, play] = useState(false),
     [showMidi, setShowMidi] = useState(false);
+
+  // "Sing Over Backing" loop state (headphones recommended!)
+  const allKeys = useMemo(() => keyOptions(), []);
+  const [showBacking, setShowBacking] = useState(false);
+  const [singBackingOn, setSingBackingOn] = useState(false);
+  const [bgKey, setBgKey] = useState<KeyInfo>({ root: 0, minor: true, label: "C minor" });
+  const [bgBpm, setBgBpm] = useState(62);
+  const [bgGroove, setBgGroove] = useState<GrooveStyle>("ballad");
+  const bgProgs = useMemo(() => rankProgressions([], bgKey, 8, 8), [bgKey]);
+  const [bgProgId, setBgProgId] = useState("m-dark-blues");
+  const [loopPlaying, setLoopPlaying] = useState(false);
+  const [recordedBacking, setRecordedBacking] = useState<BackingPreset | null>(null);
+  const loopNode = useRef<AudioBufferSourceNode | undefined>(undefined);
+  const activeBgProg = bgProgs.find((p) => p.id === bgProgId) ?? bgProgs[0];
   const rec = useRef<MediaRecorder | undefined>(undefined),
     ctx = useRef<AudioContext | undefined>(undefined),
     stream = useRef<MediaStream | undefined>(undefined),
@@ -96,7 +117,40 @@ export function Recorder({ apply, lock, visible, isBaseModel = false, songs = []
     stream.current?.getTracks().forEach((t) => t.stop());
     if (meter.current) meter.current.value = 0;
   }
+  function stopLoop() {
+    try {
+      loopNode.current?.stop();
+    } catch {
+      // already stopped
+    }
+    loopNode.current = undefined;
+    setLoopPlaying(false);
+  }
+  function startLoop() {
+    stopLoop();
+    const ac = context();
+    void ac.resume();
+    const { samples, sampleRate } = renderBackingLoopMono(
+      activeBgProg.chords,
+      bgBpm,
+      bgGroove,
+      ac.sampleRate,
+    );
+    const loopBuf = ac.createBuffer(1, samples.length, sampleRate);
+    loopBuf.getChannelData(0).set(samples);
+    const src = ac.createBufferSource();
+    src.buffer = loopBuf;
+    src.loop = true;
+    const gain = ac.createGain();
+    gain.gain.value = 0.65;
+    src.connect(gain);
+    gain.connect(ac.destination);
+    loopNode.current = src;
+    src.start();
+    setLoopPlaying(true);
+  }
   function stop() {
+    stopLoop();
     player.current?.stop();
     player.current = undefined;
     play(false);
@@ -205,15 +259,28 @@ export function Recorder({ apply, lock, visible, isBaseModel = false, songs = []
       rec.current = m;
       m.ondataavailable = (e) => chunks.push(e.data);
       m.onstop = () => {
+        stopLoop();
         release();
         void decode(new Blob(chunks, { type: m.mimeType }));
       };
       m.onerror = () => {
+        stopLoop();
         release();
         reset();
         fail("Recording interrupted. Check the input device.");
       };
       m.start(500);
+      if (singBackingOn) {
+        setRecordedBacking({
+          keyInfo: bgKey,
+          bpm: bgBpm,
+          chords: activeBgProg.chords,
+          groove: bgGroove,
+        });
+        startLoop();
+      } else {
+        setRecordedBacking(null);
+      }
       time(0);
       set("Recording");
       const values = new Float32Array(analyzer.fftSize);
@@ -415,24 +482,130 @@ export function Recorder({ apply, lock, visible, isBaseModel = false, songs = []
           </>
         )}
         {!active && (
-          <button
-            aria-pressed={showMidi}
-            disabled={busy}
-            onClick={() => {
-              stop();
-              setShowMidi((v) => !v);
-            }}
-            title="Fix sung notes on a MIDI piano roll and add a tempo-matched chord + beat guide"
-          >
-            <Music />
-            {showMidi
-              ? "Hide MIDI editor"
-              : buf
-                ? "Edit notes & backing (MIDI)"
-                : "Sketch MIDI melody"}
-          </button>
+          <>
+            <button
+              aria-pressed={showBacking}
+              disabled={busy}
+              onClick={() => setShowBacking((v) => !v)}
+              title="Play a chord progression & beat in your headphones while you sing so your take is locked in key and tempo"
+            >
+              <Headphones />
+              {singBackingOn ? `Backing: ${bgKey.label} · ${bgBpm}` : "Sing over backing"}
+            </button>
+            <button
+              aria-pressed={showMidi}
+              disabled={busy}
+              onClick={() => {
+                stop();
+                setShowMidi((v) => !v);
+              }}
+              title="Fix sung notes on a MIDI piano roll and add a tempo-matched chord + beat guide"
+            >
+              <Music />
+              {showMidi
+                ? "Hide MIDI editor"
+                : buf
+                  ? "Edit notes & backing (MIDI)"
+                  : "Sketch MIDI melody"}
+            </button>
+          </>
         )}
       </div>
+      {showBacking && !active && (
+        <div className="st-backing-bar">
+          <div className="st-row">
+            <small>Sing Over Backing (use headphones so the mic only hears your voice)</small>
+            <label className="st-check">
+              <input
+                type="checkbox"
+                checked={singBackingOn}
+                onChange={(e) => setSingBackingOn(e.target.checked)}
+              />
+              <span>Play while recording</span>
+            </label>
+          </div>
+          <div className="st-midi-bar" style={{ marginTop: 8, marginBottom: 8 }}>
+            <label className="st-mini-field">
+              <span>Key</span>
+              <select
+                value={bgKey.label}
+                onChange={(e) => {
+                  const found = allKeys.find((k) => k.label === e.target.value);
+                  if (found) {
+                    setBgKey(found);
+                    const nextProgs = rankProgressions([], found, 8, 8);
+                    if (nextProgs.length) setBgProgId(nextProgs[0].id);
+                  }
+                }}
+              >
+                {allKeys.map((k) => (
+                  <option key={k.label} value={k.label}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="st-mini-field">
+              <span>BPM</span>
+              <div className="st-bpm-box">
+                <input
+                  type="number"
+                  min={40}
+                  max={200}
+                  value={bgBpm}
+                  onChange={(e) =>
+                    setBgBpm(Math.max(40, Math.min(200, Number(e.target.value) || 62)))
+                  }
+                />
+                <button type="button" onClick={() => setBgBpm((x) => Math.max(40, Math.round(x / 2)))}>
+                  ½×
+                </button>
+                <button type="button" onClick={() => setBgBpm((x) => Math.min(200, Math.round(x * 2)))}>
+                  2×
+                </button>
+              </div>
+            </label>
+            <label className="st-mini-field">
+              <span>Groove</span>
+              <select
+                value={bgGroove}
+                onChange={(e) => setBgGroove(e.target.value as GrooveStyle)}
+              >
+                <option value="ballad">Slow ballad</option>
+                <option value="halftime">Ultra-slow half-time</option>
+                <option value="rock">Driving rock</option>
+                <option value="chords">Chords only</option>
+              </select>
+            </label>
+            <label className="st-mini-field">
+              <span>Progression</span>
+              <select
+                value={activeBgProg.id}
+                onChange={(e) => setBgProgId(e.target.value)}
+              >
+                {bgProgs.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}: {p.chords.map((c) => c.label).join(" – ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="st-row">
+            <button
+              type="button"
+              onClick={() => (loopPlaying ? stopLoop() : startLoop())}
+              aria-pressed={loopPlaying}
+            >
+              {loopPlaying ? <Square /> : <Play />}
+              {loopPlaying ? "Stop loop" : "Hear loop"}
+            </button>
+            <small>
+              {activeBgProg.chords.map((c) => c.label).join("  →  ")} · {bgBpm} BPM
+            </small>
+          </div>
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       {showMidi && !active && (
         <MelodyEditor
@@ -441,6 +614,7 @@ export function Recorder({ apply, lock, visible, isBaseModel = false, songs = []
           startSec={buf ? a : 0}
           endSec={buf ? b : 8}
           disabled={busy}
+          backingPreset={recordedBacking}
           onApplyGuide={async (file, meta) => {
             fail("");
             set("Saving");

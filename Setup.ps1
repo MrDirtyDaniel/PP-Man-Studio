@@ -87,6 +87,8 @@ if (!(Test-Path app/.source-ready)) {
 Set-Location app
 Write-Host 'Installing Python, PyTorch and UI...'
 Invoke-Checked ..\tools\uv.exe sync --python 3.11 --frozen --no-install-package flash-attn
+Write-Host 'Installing neural vocal melody analyzer (torchcrepe)...'
+& ..\tools\uv.exe pip install --python .\.venv\Scripts\python.exe torchcrepe | Out-Null
 Write-Host 'Downloading or verifying these model files...'
 Write-Host $models
 Invoke-Checked .\.venv\Scripts\python.exe ..\models.py $lm

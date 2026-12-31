@@ -26,6 +26,8 @@ for name,changes in json.loads((studio/'changes.json').read_text()).items():
 for src in studio.iterdir():
     if src.suffix in ('.tsx','.ts','.css'):
         shutil.copyfile(src,ui/'components'/src.name)
+    elif src.name=='analyze_melody.py':
+        shutil.copyfile(src,ui/'server'/src.name)
 
 from branding import brand
 brand(ui)

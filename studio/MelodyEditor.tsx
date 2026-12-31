@@ -10,6 +10,7 @@ import {
   ArrowDown,
   Sparkles,
   Download,
+  Upload,
 } from "lucide-react";
 import {
   ChordChoice,
@@ -20,12 +21,16 @@ import {
   diatonicChords,
   estimateBpm,
   estimateKey,
+  exportMidiFile,
   extractNotes,
+  getMonoSlice,
   isBlackKey,
   keyOptions,
   midiToHz,
   midiToName,
   monoToStereoWavFile,
+  parseMidiFile,
+  rankProgressions,
   renderGuidedMono,
   scalePitchClasses,
   snapMidiToKey,
@@ -39,12 +44,20 @@ export type GuideMeta = {
   repeats: number;
 };
 
+export type BackingPreset = {
+  keyInfo: KeyInfo;
+  bpm: number;
+  chords: ChordChoice[];
+  groove: GrooveStyle;
+};
+
 type Props = {
   visible?: boolean;
   sourceBuf?: AudioBuffer;
   startSec: number;
   endSec: number;
   disabled?: boolean;
+  backingPreset?: BackingPreset | null;
   onApplyGuide: (file: File, meta: GuideMeta) => Promise<void>;
 };
 
@@ -57,24 +70,29 @@ export function MelodyEditor({
   startSec,
   endSec,
   disabled = false,
+  backingPreset = null,
   onApplyGuide,
 }: Props) {
-  const clipDur = sourceBuf ? Math.max(1, endSec - startSec) : 8;
+  const baseDur = sourceBuf ? Math.max(1, endSec - startSec) : 8;
+  const [customDur, setCustomDur] = useState(8);
+  const clipDur = sourceBuf ? baseDur : customDur;
   const allKeys = useMemo(() => keyOptions(), []);
 
   const [initialNotes, setInitialNotes] = useState<MelodyNote[]>([]);
   const [notes, setNotes] = useState<MelodyNote[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [keyInfo, setKeyInfo] = useState<KeyInfo>({
-    root: 0,
-    minor: true,
-    label: "C minor",
-  });
-  const [bpm, setBpm] = useState(72);
-  const [chords, setChords] = useState<ChordChoice[]>(() =>
-    suggestChords([], { root: 0, minor: true, label: "C minor" }, 8, 4),
+  const [keyInfo, setKeyInfo] = useState<KeyInfo>(
+    backingPreset?.keyInfo ?? { root: 0, minor: true, label: "C minor" },
   );
-  const [groove, setGroove] = useState<GrooveStyle>("ballad");
+  const [bpm, setBpm] = useState(backingPreset?.bpm ?? 62);
+  const [chords, setChords] = useState<ChordChoice[]>(
+    () =>
+      backingPreset?.chords ??
+      suggestChords([], { root: 0, minor: true, label: "C minor" }, 8, 4),
+  );
+  const [groove, setGroove] = useState<GrooveStyle>(
+    backingPreset?.groove ?? "ballad",
+  );
   const [mixMode, setMixMode] = useState<MixMode>(sourceBuf ? "tuned" : "midi");
   const [backingLevel, setBackingLevel] = useState(0.85);
   const [loop2x, setLoop2x] = useState(clipDur < 11);
@@ -82,6 +100,10 @@ export function MelodyEditor({
   const playing = playKind !== null;
   const [playTime, setPlayTime] = useState(-1);
   const [busy, setBusy] = useState(false);
+  const [engineLabel, setEngineLabel] = useState<string>(
+    sourceBuf ? "Analyzing…" : "Manual MIDI",
+  );
+  const [midiError, setMidiError] = useState("");
 
   const acRef = useRef<AudioContext | null>(null);
   const srcRef = useRef<AudioBufferSourceNode | null>(null);
@@ -154,33 +176,93 @@ export function MelodyEditor({
     };
   }, []);
 
-  // Re-extract notes when source audio or trim range changes
+  // Extract notes when source audio or trim range changes (instant local YIN, then auto-upgrade to neural torchcrepe!)
   useEffect(() => {
     stopPreview();
+    setMidiError("");
     if (!sourceBuf) {
       setInitialNotes([]);
       setNotes([]);
       setMixMode("midi");
       setLoop2x(true);
+      setEngineLabel("Manual MIDI");
+      if (backingPreset) {
+        setKeyInfo(backingPreset.keyInfo);
+        setBpm(backingPreset.bpm);
+        setChords(backingPreset.chords);
+        setGroove(backingPreset.groove);
+      }
       return;
     }
-    const extracted = extractNotes(sourceBuf, startSec, endSec);
-    const estKey = estimateKey(extracted);
-    const estBpm = estimateBpm(extracted, endSec - startSec);
-    const estChords = suggestChords(extracted, estKey, endSec - startSec, 4);
-    setInitialNotes(extracted.map((n) => ({ ...n })));
-    setNotes(extracted);
+
+    const dur = Math.max(1, endSec - startSec);
+    // Immediate browser preview so the grid populates with zero lag
+    const quickNotes = extractNotes(sourceBuf, startSec, endSec);
+    const initKey = backingPreset?.keyInfo ?? estimateKey(quickNotes);
+    const initBpm = backingPreset?.bpm ?? estimateBpm(quickNotes, dur);
+    const initChords =
+      backingPreset?.chords ?? suggestChords(quickNotes, initKey, dur, 4);
+    setInitialNotes(quickNotes.map((n) => ({ ...n })));
+    setNotes(quickNotes);
     setSelectedId(null);
-    setKeyInfo(estKey);
-    setBpm(estBpm);
-    setChords(estChords);
+    setKeyInfo(initKey);
+    setBpm(initBpm);
+    setChords(initChords);
+    if (backingPreset) setGroove(backingPreset.groove);
     setMixMode("tuned");
-    setLoop2x(endSec - startSec < 11);
-  }, [sourceBuf, startSec, endSec]);
+    setLoop2x(dur < 11);
+    setEngineLabel("Analyzing with neural CREPE…");
+
+    // Upgrade via local Python neural analyzer (torchcrepe + librosa)
+    const ac = new AbortController();
+    (async () => {
+      try {
+        const mono = getMonoSlice(sourceBuf, startSec, endSec);
+        const wavFile = monoToStereoWavFile(mono, sourceBuf.sampleRate, "analyze");
+        const fd = new FormData();
+        fd.append("audio", wavFile);
+        const res = await fetch("/api/reference-tracks/analyze-melody", {
+          method: "POST",
+          body: fd,
+          signal: ac.signal,
+        });
+        if (!res.ok) throw new Error("fallback");
+        const data = (await res.json()) as {
+          engine?: string;
+          notes?: MelodyNote[];
+          key?: KeyInfo;
+          bpm?: number;
+        };
+        if (ac.signal.aborted || !Array.isArray(data.notes)) return;
+        const neuralNotes = data.notes;
+        const nextKey = backingPreset?.keyInfo ?? data.key ?? estimateKey(neuralNotes);
+        const nextBpm = backingPreset?.bpm ?? data.bpm ?? estimateBpm(neuralNotes, dur);
+        const nextChords =
+          backingPreset?.chords ?? suggestChords(neuralNotes, nextKey, dur, 4);
+        setInitialNotes(neuralNotes.map((n) => ({ ...n })));
+        setNotes(neuralNotes);
+        setSelectedId(null);
+        setKeyInfo(nextKey);
+        setBpm(nextBpm);
+        setChords(nextChords);
+        setEngineLabel(data.engine || "torchcrepe");
+      } catch {
+        if (!ac.signal.aborted) setEngineLabel("Browser YIN");
+      }
+    })();
+
+    return () => ac.abort();
+  }, [sourceBuf, startSec, endSec, backingPreset]);
+
+  // Top 5 real chord progressions ranked against current notes + key
+  const topProgressions = useMemo(
+    () => rankProgressions(notes, keyInfo, clipDur, 5),
+    [notes, keyInfo, clipDur],
+  );
 
   // Determine vertical MIDI range shown on piano roll
   const { minMidi, maxMidi } = useMemo(() => {
-    if (!notes.length) return { minMidi: 43, maxMidi: 64 }; // G2..E4 default
+    if (!notes.length) return { minMidi: 43, maxMidi: 64 };
     let lo = 127;
     let hi = 0;
     for (const n of notes) {
@@ -338,6 +420,41 @@ export function MelodyEditor({
     addNoteAt(start, midi);
   }
 
+  async function handleImportMidi(file: File) {
+    setMidiError("");
+    stopPreview();
+    try {
+      const parsed = parseMidiFile(await file.arrayBuffer());
+      if (!parsed.notes.length) {
+        setMidiError("That .mid file has no note events.");
+        return;
+      }
+      const maxEnd = Math.max(...parsed.notes.map((n) => n.start + n.duration));
+      if (!sourceBuf) setCustomDur(Math.max(4, Math.min(30, Math.ceil(maxEnd + 0.5))));
+      const nextKey = estimateKey(parsed.notes);
+      const dur = sourceBuf ? baseDur : Math.max(4, maxEnd + 0.5);
+      setNotes(parsed.notes);
+      setSelectedId(null);
+      setKeyInfo(nextKey);
+      setBpm(parsed.bpm);
+      setChords(suggestChords(parsed.notes, nextKey, dur, 4));
+      if (!sourceBuf) setMixMode("midi");
+      setEngineLabel("Imported .mid");
+    } catch (e) {
+      setMidiError(e instanceof Error ? e.message : "Could not read .mid file.");
+    }
+  }
+
+  function handleExportMidi() {
+    if (!notes.length) return;
+    const f = exportMidiFile(notes, bpm, "PPManMelody");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(f);
+    link.download = f.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  }
+
   function buildRendered(
     repeats: number,
     overrides?: { mixMode?: MixMode; groove?: GrooveStyle },
@@ -364,7 +481,6 @@ export function MelodyEditor({
     if (playKind !== null) stopPreview();
     const ac = getAc();
     void ac.resume();
-    // Preview single cycle (fast & maps directly to the piano roll playhead!)
     const { samples, sampleRate } = buildRendered(
       1,
       kind === "midi" ? { mixMode: "midi", groove: "none" } : undefined,
@@ -429,7 +545,7 @@ export function MelodyEditor({
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
 
-  // Compute beat grid lines inside clipDur
+  // Beat grid lines inside clipDur
   const beatSec = 60 / Math.max(40, Math.min(200, bpm));
   const firstStart = notes.length ? Math.min(...notes.map((n) => n.start)) : 0;
   const beatLines: { pct: number; isBar: boolean }[] = [];
@@ -438,6 +554,8 @@ export function MelodyEditor({
     if (t > clipDur) break;
     beatLines.push({ pct: (t / clipDur) * 100, isBar: b % 4 === 0 });
   }
+
+  const currentChordStr = chords.map((c) => c.label).join("-");
 
   return (
     <div
@@ -458,6 +576,11 @@ export function MelodyEditor({
         }
       }}
     >
+      <div className="st-row" style={{ marginBottom: 8 }}>
+        <small>MIDI Melody &amp; Backing Guide</small>
+        <span className="st-engine">{engineLabel}</span>
+      </div>
+
       <div className="st-midi-bar">
         <label className="st-mini-field">
           <span>Key</span>
@@ -519,7 +642,7 @@ export function MelodyEditor({
             <option value="ballad">Slow ballad (kick + snare)</option>
             <option value="halftime">Ultra-slow half-time</option>
             <option value="rock">Driving rock (with hats)</option>
-            <option value="chords">Chords & bass only</option>
+            <option value="chords">Chords &amp; bass only</option>
             <option value="none">No backing (voice/notes only)</option>
           </select>
         </label>
@@ -571,7 +694,28 @@ export function MelodyEditor({
             }}
             title="Add a new MIDI note (or double-click anywhere on the grid)"
           >
-            <Plus /> Add note
+            <Plus /> Add
+          </button>
+          <label className="st-btn st-btn-sm" title="Import a .mid file into the piano roll">
+            <Upload /> Import .mid
+            <input
+              type="file"
+              accept=".mid,.midi,audio/midi"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handleImportMidi(f);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={handleExportMidi}
+            disabled={!notes.length}
+            title="Download these notes as a standard .mid file"
+          >
+            <Download /> .mid
           </button>
           {selectedNote && (
             <>
@@ -610,7 +754,7 @@ export function MelodyEditor({
         </div>
         <small>
           {selectedNote
-            ? `Selected: ${midiToName(selectedNote.midi)}${
+            ? `${midiToName(selectedNote.midi)}${
                 selectedNote.origMidi >= 0 &&
                 selectedNote.midi !== selectedNote.origMidi
                   ? ` (${selectedNote.midi > selectedNote.origMidi ? "+" : ""}${
@@ -618,17 +762,15 @@ export function MelodyEditor({
                     } st)`
                   : ""
               }`
-            : `${notes.length} notes · drag up/down to fix pitch · double-click to add`}
+            : `${notes.length} notes · drag to fix pitch · double-click to add`}
         </small>
       </div>
 
+      {midiError && <p role="alert">{midiError}</p>}
+
       {/* Piano Roll */}
       <div className="st-roll-wrap">
-        <div
-          className="st-roll"
-          style={{ height: rows.length * ROW_H }}
-        >
-          {/* Left piano keys */}
+        <div className="st-roll" style={{ height: rows.length * ROW_H }}>
           <div className="st-keys" style={{ width: KEY_W }}>
             {rows.map((m) => {
               const black = isBlackKey(m);
@@ -650,7 +792,6 @@ export function MelodyEditor({
             })}
           </div>
 
-          {/* Note grid */}
           <div
             ref={gridRef}
             className="st-grid-roll"
@@ -660,7 +801,6 @@ export function MelodyEditor({
                 setSelectedId(null);
             }}
           >
-            {/* Horizontal pitch lanes */}
             {rows.map((m, idx) => {
               const black = isBlackKey(m);
               const inKey = scaleSet.has(((m % 12) + 12) % 12);
@@ -675,7 +815,6 @@ export function MelodyEditor({
               );
             })}
 
-            {/* Vertical beat lines */}
             {beatLines.map((bl, idx) => (
               <div
                 key={idx}
@@ -684,7 +823,6 @@ export function MelodyEditor({
               />
             ))}
 
-            {/* Playhead */}
             {playing && playTime >= 0 && playTime <= clipDur && (
               <div
                 className="st-playhead"
@@ -692,7 +830,6 @@ export function MelodyEditor({
               />
             )}
 
-            {/* Draggable MIDI Note blocks */}
             {notes.map((n) => {
               const rowIdx = maxMidi - n.midi;
               if (rowIdx < 0 || rowIdx >= rows.length) return null;
@@ -766,17 +903,36 @@ export function MelodyEditor({
         </div>
       </div>
 
-      {/* Editable 4-Chord progression bar */}
+      {/* Top-5 Chord Progression Picker + 4 Editable Chord Slots */}
       {groove !== "none" && (
         <div className="st-chords">
           <div className="st-row">
-            <small>Backing chords (matched to your notes)</small>
+            <small>Top matching chord progressions in {keyInfo.label}</small>
             <button
               type="button"
-              onClick={() => setChords(suggestChords(notes, keyInfo, clipDur, 4))}
+              onClick={() => {
+                if (topProgressions.length) setChords(topProgressions[0].chords);
+              }}
             >
-              Auto chords
+              Best fit
             </button>
+          </div>
+          <div className="st-progs">
+            {topProgressions.map((prog) => {
+              const sig = prog.chords.map((c) => c.label).join("-");
+              return (
+                <button
+                  key={prog.id}
+                  type="button"
+                  aria-pressed={currentChordStr === sig}
+                  onClick={() => setChords(prog.chords)}
+                  title={`${prog.name}: ${prog.chords.map((c) => c.label).join(" – ")}`}
+                >
+                  <b>{prog.name}</b>
+                  <span>{prog.chords.map((c) => c.label).join(" · ")}</span>
+                </button>
+              );
+            })}
           </div>
           <div className="st-chord-row">
             {chords.map((ch, idx) => (

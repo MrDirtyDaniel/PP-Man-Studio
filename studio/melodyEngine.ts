@@ -25,6 +25,13 @@ export type ChordChoice = {
   intervals: number[]; // semitones above root
 };
 
+export type ProgressionChoice = {
+  id: string;
+  name: string;
+  chords: ChordChoice[];
+  score: number;
+};
+
 export const NOTE_NAMES = [
   "C",
   "C#",
@@ -107,7 +114,93 @@ export function diatonicChords(root: number, minor: boolean): ChordChoice[] {
     { label: `${NOTE_NAMES[(root + 7) % 12]}`, root: (root + 7) % 12, intervals: [0, 4, 7] },
     { label: `${NOTE_NAMES[(root + 7) % 12]}7`, root: (root + 7) % 12, intervals: [0, 4, 7, 10] },
     { label: `${NOTE_NAMES[(root + 9) % 12]}m`, root: (root + 9) % 12, intervals: [0, 3, 7] },
+    { label: `${NOTE_NAMES[(root + 10) % 12]}`, root: (root + 10) % 12, intervals: [0, 4, 7] },
   ];
+}
+
+function makeChord(keyRoot: number, offset: number, qual: "m" | "m7" | "maj" | "7"): ChordChoice {
+  const r = (keyRoot + offset + 12) % 12;
+  if (qual === "m") return { label: `${NOTE_NAMES[r]}m`, root: r, intervals: [0, 3, 7] };
+  if (qual === "m7") return { label: `${NOTE_NAMES[r]}m7`, root: r, intervals: [0, 3, 7, 10] };
+  if (qual === "7") return { label: `${NOTE_NAMES[r]}7`, root: r, intervals: [0, 4, 7, 10] };
+  return { label: `${NOTE_NAMES[r]}`, root: r, intervals: [0, 4, 7] };
+}
+
+type ProgTemplate = {
+  id: string;
+  name: string;
+  slots: [number, "m" | "m7" | "maj" | "7"][];
+};
+
+const MINOR_PROGRESSIONS: ProgTemplate[] = [
+  { id: "m-dark-blues", name: "Dark Blues", slots: [[0, "m"], [8, "maj"], [7, "m7"], [0, "m"]] },
+  { id: "m-classic", name: "Classic Minor", slots: [[0, "m"], [5, "m"], [7, "m7"], [0, "m"]] },
+  { id: "m-outlaw", name: "Outlaw Walkdown", slots: [[0, "m"], [10, "maj"], [8, "maj"], [7, "7"]] },
+  { id: "m-epic", name: "Rock Anthem", slots: [[0, "m"], [8, "maj"], [3, "maj"], [10, "maj"]] },
+  { id: "m-moody", name: "Moody Ballad", slots: [[0, "m"], [10, "maj"], [8, "maj"], [10, "maj"]] },
+  { id: "m-soul", name: "Slow Soul", slots: [[0, "m"], [5, "m"], [8, "maj"], [7, "7"]] },
+  { id: "m-blues-turn", name: "Minor Blues", slots: [[0, "m7"], [5, "m7"], [0, "m7"], [7, "7"]] },
+  { id: "m-folk", name: "Melancholy", slots: [[0, "m"], [3, "maj"], [10, "maj"], [5, "m"]] },
+  { id: "m-lift", name: "Lifting Chorus", slots: [[8, "maj"], [10, "maj"], [0, "m"], [0, "m"]] },
+  { id: "m-grunge", name: "Dark Grunge", slots: [[0, "m"], [3, "maj"], [8, "maj"], [7, "7"]] },
+];
+
+const MAJOR_PROGRESSIONS: ProgTemplate[] = [
+  { id: "M-pop", name: "Pop / Rock", slots: [[0, "maj"], [7, "maj"], [9, "m"], [5, "maj"]] },
+  { id: "M-country", name: "Classic Country", slots: [[0, "maj"], [5, "maj"], [7, "maj"], [0, "maj"]] },
+  { id: "M-southern", name: "Southern Rock", slots: [[0, "maj"], [10, "maj"], [5, "maj"], [0, "maj"]] },
+  { id: "M-ballad", name: "50s Ballad", slots: [[0, "maj"], [9, "m"], [5, "maj"], [7, "maj"]] },
+  { id: "M-emotional", name: "Emotional", slots: [[9, "m"], [5, "maj"], [0, "maj"], [7, "maj"]] },
+  { id: "M-soul", name: "Soul / Folk", slots: [[0, "maj"], [7, "maj"], [5, "maj"], [0, "maj"]] },
+  { id: "M-anthem", name: "Big Chorus", slots: [[0, "maj"], [5, "maj"], [9, "m"], [7, "maj"]] },
+  { id: "M-blues", name: "Major Blues", slots: [[0, "maj"], [5, "maj"], [0, "maj"], [7, "7"]] },
+  { id: "M-acoustic", name: "Warm Acoustic", slots: [[0, "maj"], [4, "m"], [5, "maj"], [7, "maj"]] },
+  { id: "M-indie", name: "Indie Drive", slots: [[0, "maj"], [2, "m"], [5, "maj"], [7, "maj"]] },
+];
+
+export function rankProgressions(
+  notes: MelodyNote[],
+  key: KeyInfo,
+  clipDur: number,
+  topN = 5,
+): ProgressionChoice[] {
+  const templates = key.minor ? MINOR_PROGRESSIONS : MAJOR_PROGRESSIONS;
+  const startOffset = notes.length ? Math.min(...notes.map((n) => n.start)) : 0;
+  const activeDur = Math.max(1, clipDur - startOffset);
+  const slotDur = activeDur / 4;
+
+  // Build per-slot pitch-class weights from melody notes
+  const slotPcs = [0, 1, 2, 3].map((s) => {
+    const t0 = startOffset + s * slotDur;
+    const t1 = t0 + slotDur;
+    const pcs = new Float32Array(12);
+    for (const n of notes) {
+      const ov = Math.min(n.start + n.duration, t1) - Math.max(n.start, t0);
+      if (ov > 0) pcs[((n.midi % 12) + 12) % 12] += ov;
+    }
+    return pcs;
+  });
+
+  const scored: ProgressionChoice[] = templates.map((tpl) => {
+    const chords = tpl.slots.map(([off, qual]) => makeChord(key.root, off, qual));
+    let score = 0;
+    for (let s = 0; s < 4; s++) {
+      const ch = chords[s];
+      const pcs = slotPcs[s];
+      const tones = new Set(ch.intervals.map((iv) => (ch.root + iv) % 12));
+      const norm = 3 / ch.intervals.length;
+      for (let pc = 0; pc < 12; pc++) {
+        if (pcs[pc] <= 0) continue;
+        if (pc === ch.root) score += pcs[pc] * 2.6 * norm;
+        else if (tones.has(pc)) score += pcs[pc] * 2.0 * norm;
+        else score -= pcs[pc] * 0.45;
+      }
+    }
+    return { id: tpl.id, name: tpl.name, chords, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, topN);
 }
 
 // Extract mono Float32Array slice from AudioBuffer
@@ -392,41 +485,12 @@ export function suggestChords(
   clipDur: number,
   slots = 4,
 ): ChordChoice[] {
-  const palette = diatonicChords(key.root, key.minor);
-  const startOffset = notes.length ? notes[0].start : 0;
-  const activeDur = Math.max(1, clipDur - startOffset);
-  const slotDur = activeDur / slots;
-  const result: ChordChoice[] = [];
-
-  for (let s = 0; s < slots; s++) {
-    const t0 = startOffset + s * slotDur;
-    const t1 = t0 + slotDur;
-    const pcs = new Float32Array(12);
-    for (const n of notes) {
-      const ov = Math.min(n.start + n.duration, t1) - Math.max(n.start, t0);
-      if (ov > 0) pcs[((n.midi % 12) + 12) % 12] += ov;
-    }
-    let best = palette[0];
-    let bestScore = -1e9;
-    for (const ch of palette) {
-      const tones = new Set(ch.intervals.map((iv) => (ch.root + iv) % 12));
-      let sc = 0;
-      for (let pc = 0; pc < 12; pc++) {
-        sc += tones.has(pc) ? pcs[pc] * (2.2 / (ch.intervals.length / 3)) : -pcs[pc] * 0.45;
-      }
-      // Prefer starting and ending on tonic triad/chord
-      if (s === 0 && ch.root === key.root) sc += 0.55;
-      if (s === slots - 1 && ch.root === key.root) sc += 0.65;
-      // Encourage real harmonic movement between consecutive slots
-      if (s > 0 && result[s - 1].root === ch.root) sc -= 1.1;
-      if (sc > bestScore) {
-        bestScore = sc;
-        best = ch;
-      }
-    }
-    result.push(best);
+  if (slots === 4) {
+    const top = rankProgressions(notes, key, clipDur, 1);
+    if (top.length) return top[0].chords;
   }
-  return result;
+  const palette = diatonicChords(key.root, key.minor);
+  return Array.from({ length: slots }, (_, i) => palette[i % palette.length]);
 }
 
 // Time-preserving Hann overlap-add grain pitch shifter (clean for +-7 semitones, zero deps)
@@ -787,4 +851,215 @@ export function monoToStereoWavFile(samples: Float32Array, sr: number, prefix = 
     v.setInt16(off + 2, pcm, true);
   }
   return new File([data], `${prefix}-${Date.now()}.wav`, { type: "audio/wav" });
+}
+
+// Render a seamless looping 2-bar chord + drum backing track for "Sing Over Backing"
+export function renderBackingLoopMono(
+  chords: ChordChoice[],
+  bpm: number,
+  groove: GrooveStyle,
+  sr = 48000,
+): { samples: Float32Array; sampleRate: number } {
+  const beat = 60 / Math.max(40, Math.min(200, bpm));
+  const cycle = 8 * beat; // 2 bars of 4/4 (4 chord slots of 2 beats each)
+  const nTotal = Math.round(cycle * sr);
+  const acc = new Float32Array(nTotal);
+  const list = chords.length ? chords : [{ label: "Cm", root: 0, intervals: [0, 3, 7] }];
+  const chDur = cycle / list.length;
+
+  for (let ci = 0; ci < list.length; ci++) {
+    addChordPad(acc, sr, ci * chDur, chDur + 0.04, list[ci], 0.56);
+  }
+  if (groove !== "chords" && groove !== "none") {
+    const kick = synthKick(sr);
+    const snare = synthSnare(sr, groove === "halftime");
+    const hat = synthHat(sr);
+    for (let b = 0; b < 8; b++) {
+      const bIdx = Math.round(b * beat * sr);
+      const inBar = b % 4;
+      if (groove === "ballad") {
+        if (inBar === 0 || inBar === 2) addHit(acc, bIdx, kick, 0.44);
+        else addHit(acc, bIdx, snare, 0.28);
+      } else if (groove === "halftime") {
+        if (inBar === 0) addHit(acc, bIdx, kick, 0.46);
+        else if (inBar === 2) addHit(acc, bIdx, snare, 0.30);
+      } else if (groove === "rock") {
+        if (inBar === 0 || inBar === 2) addHit(acc, bIdx, kick, 0.46);
+        else addHit(acc, bIdx, snare, 0.34);
+        addHit(acc, bIdx, hat, 0.22);
+        addHit(acc, bIdx + Math.round(beat * 0.5 * sr), hat, 0.16);
+      }
+    }
+  }
+  let peak = 0;
+  for (let i = 0; i < nTotal; i++) peak = Math.max(peak, Math.abs(acc[i]));
+  if (peak > 0.85) {
+    const sc = 0.85 / peak;
+    for (let i = 0; i < nTotal; i++) acc[i] *= sc;
+  }
+  return { samples: acc, sampleRate: sr };
+}
+
+// Standard MIDI File (.mid) Export (Type 0, 480 TPQN, zero dependencies)
+function writeVlq(val: number, out: number[]) {
+  let v = Math.max(0, Math.round(val));
+  const bytes = [v & 0x7f];
+  v >>= 7;
+  while (v > 0) {
+    bytes.push((v & 0x7f) | 0x80);
+    v >>= 7;
+  }
+  for (let i = bytes.length - 1; i >= 0; i--) out.push(bytes[i]);
+}
+
+export function exportMidiFile(notes: MelodyNote[], bpm: number, name = "Melody"): File {
+  const tpqn = 480;
+  const tempoUs = Math.round(60_000_000 / Math.max(40, Math.min(200, bpm)));
+  const secToTick = (s: number) => Math.max(0, Math.round((s * bpm * tpqn) / 60));
+
+  type Ev = { tick: number; order: number; bytes: number[] };
+  const events: Ev[] = [
+    {
+      tick: 0,
+      order: 0,
+      bytes: [0xff, 0x51, 0x03, (tempoUs >> 16) & 0xff, (tempoUs >> 8) & 0xff, tempoUs & 0xff],
+    },
+  ];
+  for (const n of notes) {
+    const pitch = Math.max(0, Math.min(127, Math.round(n.midi)));
+    const t0 = secToTick(n.start);
+    const t1 = Math.max(t0 + 12, secToTick(n.start + n.duration));
+    events.push({ tick: t0, order: 2, bytes: [0x90, pitch, 100] });
+    events.push({ tick: t1, order: 1, bytes: [0x80, pitch, 0] });
+  }
+  events.sort((a, b) => a.tick - b.tick || a.order - b.order);
+
+  const track: number[] = [];
+  let prevTick = 0;
+  for (const ev of events) {
+    writeVlq(ev.tick - prevTick, track);
+    prevTick = ev.tick;
+    for (const b of ev.bytes) track.push(b);
+  }
+  // End of track
+  track.push(0x00, 0xff, 0x2f, 0x00);
+
+  const header = [
+    0x4d, 0x54, 0x68, 0x64, // MThd
+    0x00, 0x00, 0x00, 0x06, // header length
+    0x00, 0x00, // format 0
+    0x00, 0x01, // 1 track
+    (tpqn >> 8) & 0xff, tpqn & 0xff,
+    0x4d, 0x54, 0x72, 0x6b, // MTrk
+    (track.length >> 24) & 0xff,
+    (track.length >> 16) & 0xff,
+    (track.length >> 8) & 0xff,
+    track.length & 0xff,
+  ];
+  const bytes = new Uint8Array(header.length + track.length);
+  bytes.set(header, 0);
+  bytes.set(track, header.length);
+  return new File([bytes], `${name}-${Date.now()}.mid`, { type: "audio/midi" });
+}
+
+// Standard MIDI File (.mid) Import (Type 0 & Type 1)
+export function parseMidiFile(buffer: ArrayBuffer): { notes: MelodyNote[]; bpm: number } {
+  const v = new DataView(buffer);
+  const bytes = new Uint8Array(buffer);
+  if (bytes.length < 14 || String.fromCharCode(...bytes.slice(0, 4)) !== "MThd") {
+    throw new Error("Not a valid .mid file.");
+  }
+  const nTracks = v.getUint16(10, false);
+  const division = v.getUint16(12, false);
+  const tpqn = division & 0x7fff || 480;
+
+  let tempoUs = 500_000; // default 120 BPM
+  let offset = 8 + v.getUint32(4, false);
+  type RawNote = { startTick: number; endTick: number; midi: number };
+  const rawNotes: RawNote[] = [];
+
+  for (let tr = 0; tr < nTracks && offset + 8 <= bytes.length; tr++) {
+    const chunkId = String.fromCharCode(...bytes.slice(offset, offset + 4));
+    const len = v.getUint32(offset + 4, false);
+    const end = Math.min(bytes.length, offset + 8 + len);
+    let p = offset + 8;
+    offset = end;
+    if (chunkId !== "MTrk") continue;
+
+    let tick = 0;
+    let status = 0;
+    const active = new Map<number, number>();
+
+    while (p < end) {
+      // Read VLQ delta
+      let delta = 0;
+      while (p < end) {
+        const b = bytes[p++];
+        delta = (delta << 7) | (b & 0x7f);
+        if ((b & 0x80) === 0) break;
+      }
+      tick += delta;
+      if (p >= end) break;
+
+      let b = bytes[p];
+      if (b & 0x80) {
+        status = b;
+        p++;
+      }
+      const type = status & 0xf0;
+      if (status === 0xff) {
+        const metaType = bytes[p++];
+        let mLen = 0;
+        while (p < end) {
+          const mb = bytes[p++];
+          mLen = (mLen << 7) | (mb & 0x7f);
+          if ((mb & 0x80) === 0) break;
+        }
+        if (metaType === 0x51 && mLen === 3 && p + 3 <= end) {
+          tempoUs = (bytes[p] << 16) | (bytes[p + 1] << 8) | bytes[p + 2];
+        }
+        p += mLen;
+      } else if (status === 0xf0 || status === 0xf7) {
+        let sLen = 0;
+        while (p < end) {
+          const sb = bytes[p++];
+          sLen = (sLen << 7) | (sb & 0x7f);
+          if ((sb & 0x80) === 0) break;
+        }
+        p += sLen;
+      } else if (type === 0x90 || type === 0x80) {
+        const note = bytes[p++];
+        const vel = bytes[p++];
+        if (type === 0x90 && vel > 0) {
+          active.set(note, tick);
+        } else if (active.has(note)) {
+          const st = active.get(note)!;
+          active.delete(note);
+          if (tick > st) rawNotes.push({ startTick: st, endTick: tick, midi: note });
+        }
+      } else if (type === 0xc0 || type === 0xd0) {
+        p += 1;
+      } else {
+        p += 2;
+      }
+    }
+  }
+
+  const bpm = Math.max(40, Math.min(200, Math.round(60_000_000 / tempoUs)));
+  const tickToSec = (t: number) => (t * (tempoUs / 1_000_000)) / tpqn;
+  rawNotes.sort((a, b) => a.startTick - b.startTick || a.midi - b.midi);
+  const notes: MelodyNote[] = rawNotes.map((rn, idx) => {
+    const st = +tickToSec(rn.startTick).toFixed(3);
+    const dur = Math.max(0.08, +(tickToSec(rn.endTick) - st).toFixed(3));
+    return {
+      id: `mid_${idx + 1}`,
+      start: st,
+      duration: dur,
+      midi: rn.midi,
+      origMidi: -1,
+      origStart: st,
+      origDuration: dur,
+    };
+  });
+  return { notes, bpm };
 }

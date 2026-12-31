@@ -7,7 +7,7 @@ jobs=[]
 app=root/'app'
 os.environ.update(ACESTEP_PATH=str(app),ACESTEP_API_URL='http://127.0.0.1:7860',
     DATASETS_DIR=str(app/'datasets'),DATASETS_UPLOADS_DIR=str(app/'datasets'/'uploads'),
-    FRONTEND_URL='http://127.0.0.1:3000',PORT='3001',ACESTEP_LM_BACKEND='pt')
+    FRONTEND_URL='http://127.0.0.1:3000',PORT='3001',ACESTEP_LM_BACKEND='pt',PP_PYTHON=sys.executable)
 def start(folder,*args):
     jobs.append(sp.Popen(args,cwd=folder))
 def get(port,path):
